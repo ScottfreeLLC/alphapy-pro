@@ -178,7 +178,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=5.0" },
     { name = "safetensors", marker = "extra == 'deep'", specifier = ">=0.6" },
     { name = "sb3-contrib", marker = "extra == 'deep'", specifier = ">=2.9" },
-    { name = "scikit-learn", specifier = ">=1.0" },
+    { name = "scikit-learn", specifier = ">=1.0,<1.10" },
     { name = "scipy", specifier = ">=1.7" },
     { name = "seaborn", specifier = ">=0.11" },
     { name = "setuptools", specifier = ">=61.0" },
