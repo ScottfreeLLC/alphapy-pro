@@ -8,8 +8,7 @@ AB:
     params     : {"n_estimators" : n_estimators,
                   "random_state" : seed}
     grid       : {"n_estimators" : [10, 50, 100, 150, 200],
-                  "learning_rate" : [0.2, 0.5, 0.7, 1.0, 1.5, 2.0],
-                  "algorithm" : ['SAMME']}
+                  "learning_rate" : [0.2, 0.5, 0.7, 1.0, 1.5, 2.0]}
 
 CATB:
     # CatBoost Binary
@@ -126,18 +125,15 @@ LOGR:
     params     : {"max_iter" : 500,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"penalty" : ['l2'],
-                  "C" : [0.00001, 0.0001, 0.001, 0.01, 0.1, 1, 10, 100, 1000],
+    grid       : {"C" : [0.00001, 0.0001, 0.001, 0.01, 0.1, 1, 10, 100, 1000],
                   "fit_intercept" : [True, False],
-                  "solver" : ['newton-cg', 'lbfgs', 'sag'],
-                  "n_jobs" : [1, n_jobs]}
+                  "solver" : ['newton-cg', 'lbfgs', 'sag']}
 
 LR:
     # Linear Regression
     model_type : regression
     params     : {"n_jobs" : n_jobs}
     grid       : {"fit_intercept" : [True, False],
-                  "normalize" : [True, False],
                   "copy_X" : [True, False]}
 
 LSVC:
@@ -149,7 +145,7 @@ LSVC:
                   "dual" : False,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
                   "penalty" : ['l1', 'l2'],
                   "dual" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
@@ -162,8 +158,8 @@ LSVM:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
@@ -182,8 +178,8 @@ RBF:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
@@ -222,8 +218,8 @@ SVM:
     params     : {"probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
