@@ -158,7 +158,7 @@ LSVM:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
@@ -178,7 +178,7 @@ RBF:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
@@ -218,7 +218,7 @@ SVM:
     params     : {"probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3, 1.0e+4, 1.0e+5, 1.0e+6, 1.0e+7, 1.0e+8, 1.0e+9, 1.0e+10],
+    grid       : {"C" : [1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0e+0, 1.0e+1, 1.0e+2, 1.0e+3],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
