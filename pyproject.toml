@@ -66,7 +66,7 @@ sequence = [
     "gplearn>=0.4.3",
 ]
 deep = [
-    "torch>=2.0",
+    "torch>=2.0,<2.16",  # formula search fails on 2.16 (seen on macOS): LSTM, batch of one, no gradients
     "einops>=0.8",
     "huggingface_hub>=0.33",
     "safetensors>=0.6",

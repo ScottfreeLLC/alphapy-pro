@@ -188,7 +188,7 @@ requires-dist = [
     { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=1.0" },
     { name = "stable-baselines3", marker = "extra == 'deep'", specifier = ">=2.9" },
     { name = "statsmodels", specifier = ">=0.13.0" },
-    { name = "torch", marker = "extra == 'deep'", specifier = ">=2.0" },
+    { name = "torch", marker = "extra == 'deep'", specifier = ">=2.0,<2.16" },
     { name = "tqdm", marker = "extra == 'deep'", specifier = ">=4.0" },
     { name = "tsfresh", marker = "extra == 'sequence'", specifier = ">=0.21" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=4.0" },
