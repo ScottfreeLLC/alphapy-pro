@@ -92,7 +92,7 @@ for branch in $(git branch --format='%(refname:short)'); do
     if [[ "$branch" == "$CURRENT_BRANCH" ]] || is_protected "$branch"; then
         continue
     fi
-    
+
     # Check if merged into main
     if is_merged "$branch" "origin/main"; then
         if [ "$DRY_RUN" = true ]; then
@@ -113,7 +113,7 @@ for branch in $(git branch --format='%(refname:short)'); do
     if [[ "$branch" == "$CURRENT_BRANCH" ]] || is_protected "$branch"; then
         continue
     fi
-    
+
     # Check if merged into develop but not main
     if is_merged "$branch" "origin/develop" && ! is_merged "$branch" "origin/main"; then
         if [ "$DRY_RUN" = true ]; then
@@ -131,12 +131,12 @@ print_color $YELLOW "\n📋 Checking for stale remote tracking branches..."
 stale_count=0
 for branch in $(git branch -r --format='%(refname:short)' | grep '^origin/' | grep -v 'origin/HEAD'); do
     local_branch=${branch#origin/}
-    
+
     # Skip protected branches
     if is_protected "$local_branch"; then
         continue
     fi
-    
+
     # Check if the remote branch still exists
     if ! git ls-remote --exit-code --heads origin "$local_branch" >/dev/null 2>&1; then
         if [ "$DRY_RUN" = true ]; then

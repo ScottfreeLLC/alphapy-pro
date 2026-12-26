@@ -1,10 +1,8 @@
 import polars as pl
-from sklearn.base import BaseEstimator
-from sklearn.base import ClassifierMixin
+from sklearn.base import BaseEstimator, ClassifierMixin
 
 from alphapy.globals import ModelType
-from alphapy.model import first_fit
-from alphapy.model import Model
+from alphapy.model import Model, first_fit
 
 
 class ShapeRecordingClassifier(BaseEstimator, ClassifierMixin):

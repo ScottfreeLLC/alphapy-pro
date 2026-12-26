@@ -58,7 +58,11 @@ def window_names(spec: dict) -> list[str]:
 
 def default_scale(channels: list[str]) -> dict:
     """Prices over the window's last close (when there is a close channel), volume over its window mean."""
-    scale = {c: "close" for c in ("open", "high", "low", "close") if c in channels and "close" in channels}
+    scale = {
+        c: "close"
+        for c in ("open", "high", "low", "close")
+        if c in channels and "close" in channels
+    }
     if "volume" in channels:
         scale["volume"] = "mean"
     return scale
@@ -66,12 +70,16 @@ def default_scale(channels: list[str]) -> dict:
 
 def order_key(values: pd.Series) -> pd.Series:
     """A sortable order: numbers and datetimes as they are, text parsed as dates (never sorted as text)."""
-    if pd.api.types.is_numeric_dtype(values) or pd.api.types.is_datetime64_any_dtype(values):
+    if pd.api.types.is_numeric_dtype(values) or pd.api.types.is_datetime64_any_dtype(
+        values
+    ):
         return values
     try:
         return pd.to_datetime(values)
     except (ValueError, TypeError) as e:
-        raise ValueError(f"The sequence order column {values.name!r} is neither numeric nor dates") from e
+        raise ValueError(
+            f"The sequence order column {values.name!r} is neither numeric nor dates"
+        ) from e
 
 
 def build_windows(frame: pd.DataFrame, spec: dict) -> np.ndarray:
@@ -82,15 +90,30 @@ def build_windows(frame: pd.DataFrame, spec: dict) -> np.ndarray:
     n_rows, n_ch = len(frame), len(channels)
     size_gb = n_rows * (n_ch + 1) * window * 4 / 1e9
     limit = float(spec.get("max_gb", 8.0))
-    logger.info("Sequence windows: %d rows x %d channels x %d bars = %.2f GB", n_rows, n_ch + 1, window, size_gb)
+    logger.info(
+        "Sequence windows: %d rows x %d channels x %d bars = %.2f GB",
+        n_rows,
+        n_ch + 1,
+        window,
+        size_gb,
+    )
     if size_gb > limit:
-        raise MemoryError(f"Sequence windows need {size_gb:.1f} GB, above the {limit:.1f} GB limit (max_gb)")
+        raise MemoryError(
+            f"Sequence windows need {size_gb:.1f} GB, above the {limit:.1f} GB limit (max_gb)"
+        )
 
     out = np.zeros((n_rows, n_ch + 1, window), dtype=np.float32)
-    keys = pd.DataFrame({"g": frame[group].to_numpy(), "o": order_key(frame[order].reset_index(drop=True))})
+    keys = pd.DataFrame(
+        {
+            "g": frame[group].to_numpy(),
+            "o": order_key(frame[order].reset_index(drop=True)),
+        }
+    )
     duplicated = keys.duplicated()
     if duplicated.any():
-        raise ValueError(f"{int(duplicated.sum())} rows repeat a ({group}, {order}) pair; windows need one bar per pair")
+        raise ValueError(
+            f"{int(duplicated.sum())} rows repeat a ({group}, {order}) pair; windows need one bar per pair"
+        )
     positions = keys.sort_values(["g", "o"], kind="stable").index.to_numpy()
     values = frame[channels].to_numpy(dtype=np.float64)[positions]
     groups = frame[group].to_numpy()[positions]
@@ -100,7 +123,9 @@ def build_windows(frame: pd.DataFrame, spec: dict) -> np.ndarray:
     for start, end in zip(starts, ends):
         block = values[start:end]
         padded = np.vstack([np.full((window - 1, n_ch), np.nan), block])
-        win = np.lib.stride_tricks.sliding_window_view(padded, window, axis=0)   # (bars, channels, window)
+        win = np.lib.stride_tricks.sliding_window_view(
+            padded, window, axis=0
+        )  # (bars, channels, window)
         win = win.copy()
         if sessions is not None:
             sess = np.r_[np.full(window - 1, None, dtype=object), sessions[start:end]]
@@ -108,8 +133,10 @@ def build_windows(frame: pd.DataFrame, spec: dict) -> np.ndarray:
             other = sess_win != sess_win[:, -1:]
             win[np.broadcast_to(other[:, None, :], win.shape)] = np.nan
         win = _scale(win, channels, scale)
-        present = np.isfinite(win).all(axis=1)                                  # (bars, window): a bar any of whose
-        win[~np.broadcast_to(present[:, None, :], win.shape)] = 0.0             # values is missing or unscalable
+        present = np.isfinite(win).all(axis=1)  # (bars, window): a bar any of whose
+        win[~np.broadcast_to(present[:, None, :], win.shape)] = (
+            0.0  # values is missing or unscalable
+        )
         out[positions[start:end], :n_ch, :] = win
         out[positions[start:end], n_ch, :] = present
     return out
@@ -119,15 +146,23 @@ def _scale(win: np.ndarray, channels: list[str], scale: dict) -> np.ndarray:
     index = {c: i for i, c in enumerate(channels)}
     scaled = win.copy()
     with np.errstate(divide="ignore", invalid="ignore"), warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)   # an all-missing window has no mean
+        warnings.simplefilter(
+            "ignore", RuntimeWarning
+        )  # an all-missing window has no mean
         for channel, how in scale.items():
             i = index[channel]
             if how in (None, "none"):
                 continue
-            if how == "mean":            # an all-zero channel (no volume) stays zero; an all-missing one stays missing
+            if (
+                how == "mean"
+            ):  # an all-zero channel (no volume) stays zero; an all-missing one stays missing
                 mean = np.nanmean(win[:, i, :], axis=1, keepdims=True)
                 safe = np.where(mean != 0, mean, 1.0)
-                scaled[:, i, :] = np.where(mean != 0, win[:, i, :] / safe, np.where(np.isnan(mean), np.nan, 0.0))
+                scaled[:, i, :] = np.where(
+                    mean != 0,
+                    win[:, i, :] / safe,
+                    np.where(np.isnan(mean), np.nan, 0.0),
+                )
             else:
                 scaled[:, i, :] = win[:, i, :] / win[:, index[how], -1:]
     return scaled
@@ -157,27 +192,45 @@ def append_windows(model, X_all: np.ndarray) -> np.ndarray:
     count (``model.specs['n_tabular']``) and the block's names (``model.window_names``).
     """
     spec = model.specs["sequence"]
-    frames = [f for f in (model.df_X_train, model.df_X_test) if f is not None and len(f)]
-    raw = pd.concat([f.to_pandas() if hasattr(f, "to_pandas") else f for f in frames], ignore_index=True)
+    frames = [
+        f for f in (model.df_X_train, model.df_X_test) if f is not None and len(f)
+    ]
+    raw = pd.concat(
+        [f.to_pandas() if hasattr(f, "to_pandas") else f for f in frames],
+        ignore_index=True,
+    )
     if len(raw) != X_all.shape[0]:
         raise ValueError(f"{len(raw)} raw rows for {X_all.shape[0]} feature rows")
     n_ch, window = window_shape(spec)
     final_gb = X_all.shape[0] * (X_all.shape[1] + n_ch * window) * 4 / 1e9
     limit = float(spec.get("max_gb", 8.0))
-    if 2 * final_gb > limit:            # the stacked float32 matrix, plus the windows while it is built
-        raise MemoryError(f"The feature matrix with windows needs about {2 * final_gb:.1f} GB to build, above the "
-                          f"{limit:.1f} GB limit (max_gb)")
+    if (
+        2 * final_gb > limit
+    ):  # the stacked float32 matrix, plus the windows while it is built
+        raise MemoryError(
+            f"The feature matrix with windows needs about {2 * final_gb:.1f} GB to build, above the "
+            f"{limit:.1f} GB limit (max_gb)"
+        )
     block = window_block(raw, spec)
     model.specs["n_tabular"] = X_all.shape[1]
     model.window_names = window_names(spec)
-    logger.info("Appended %d window columns to %d tabular columns (float32, %.2f GB)", block.shape[1], X_all.shape[1],
-                final_gb)
+    logger.info(
+        "Appended %d window columns to %d tabular columns (float32, %.2f GB)",
+        block.shape[1],
+        X_all.shape[1],
+        final_gb,
+    )
     return np.hstack([np.asarray(X_all, dtype=np.float32), block])
 
 
 def window_columns(spec: dict) -> list[str]:
     """The raw columns the windows read: group, order, channels and any session column."""
-    return [spec["group"], spec["order"], *spec["channels"], *([spec["session"]] if spec.get("session") else [])]
+    return [
+        spec["group"],
+        spec["order"],
+        *spec["channels"],
+        *([spec["session"]] if spec.get("session") else []),
+    ]
 
 
 def window_block(raw: pd.DataFrame, spec: dict) -> np.ndarray:
@@ -190,9 +243,16 @@ def window_block(raw: pd.DataFrame, spec: dict) -> np.ndarray:
 
 def history_tail(raw: pd.DataFrame, spec: dict) -> pd.DataFrame:
     """Each group's last ``window - 1`` rows of the window columns, by order: all the history a later row's window
-    can read from these rows. Saved with a run so its test rows can be scored again with training's history."""
+    can read from these rows. Saved with a run so its test rows can be scored again with training's history.
+    """
     columns = window_columns(spec)
-    frame = raw[columns].assign(_key=order_key(raw[spec["order"]].reset_index(drop=True)).to_numpy())
+    frame = raw[columns].assign(
+        _key=order_key(raw[spec["order"]].reset_index(drop=True)).to_numpy()
+    )
     frame = frame.sort_values([spec["group"], "_key"], kind="stable")
-    return frame.groupby(spec["group"], sort=False).tail(int(spec["window"]) - 1).drop(columns="_key") \
+    return (
+        frame.groupby(spec["group"], sort=False)
+        .tail(int(spec["window"]) - 1)
+        .drop(columns="_key")
         .reset_index(drop=True)
+    )

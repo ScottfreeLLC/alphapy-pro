@@ -56,11 +56,8 @@ from venn_abers import VennAbersCalibrator
 
 from alphapy.estimators import is_window_algo
 from alphapy.globals import ModelType
-from alphapy.model import Model
-from alphapy.model import algo_matrix
-from alphapy.sequence import order_key
-from alphapy.sequence import window_block
-from alphapy.sequence import window_columns
+from alphapy.model import Model, algo_matrix
+from alphapy.sequence import order_key, window_block, window_columns
 
 logger = logging.getLogger(__name__)
 
@@ -74,14 +71,20 @@ def _prediction_matrix(algo, estimator, X):
         # Venn-Abers aligns columns to its training input, then passes unnamed arrays to LightGBM.
         # Giving it Column_* labels would cause it to replace the integer-labelled columns with zeros.
         with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", category=UserWarning, module=r"sklearn\.utils\.validation$",
-                                    message="X does not have valid feature names, but LGBMClassifier was fitted "
-                                            "with feature names$")
+            warnings.filterwarnings(
+                "ignore",
+                category=UserWarning,
+                module=r"sklearn\.utils\.validation$",
+                message="X does not have valid feature names, but LGBMClassifier was fitted "
+                "with feature names$",
+            )
             yield X
         return
     if algo in {"LGB", "LGBR"}:
         fitted = getattr(estimator, "feature_names_in_", None)
-        if fitted is not None and list(fitted) == [f"Column_{i}" for i in range(X.shape[1])]:
+        if fitted is not None and list(fitted) == [
+            f"Column_{i}" for i in range(X.shape[1])
+        ]:
             # LightGBM scores integer NumPy arrays as float32, but promotes int64 DataFrames to float64.
             if np.issubdtype(X.dtype, np.integer):
                 X = X.astype(np.float32)
@@ -102,18 +105,28 @@ class TrainedRun:
         self.sequence = manifest.get("sequence")
         self._estimators = {}
         # the model state that training's per-algorithm column selection (alphapy.model.algo_matrix) reads
-        selection = Model({"algorithms": self.algorithms, "n_tabular": manifest.get("n_tabular")})
+        selection = Model(
+            {"algorithms": self.algorithms, "n_tabular": manifest.get("n_tabular")}
+        )
         selection.feature_map = feature_map
         selection.feature_names = list(manifest["feature_names"])
         selection.window_names = list(manifest.get("window_names") or [])
-        selection.fnames_algo = {a: list(n) for a, n in manifest.get("feature_names_by_algorithm", {}).items()}
-        selection.support = {a: np.asarray(s, dtype=bool) for a, s in manifest.get("rfe_support", {}).items()}
+        selection.fnames_algo = {
+            a: list(n)
+            for a, n in manifest.get("feature_names_by_algorithm", {}).items()
+        }
+        selection.support = {
+            a: np.asarray(s, dtype=bool)
+            for a, s in manifest.get("rfe_support", {}).items()
+        }
         self._selection = selection
 
     def estimator(self, algo):
         """The fitted estimator of ``algo``, loaded from the run on first use."""
         if algo not in self._estimators:
-            self._estimators[algo] = joblib.load(self.run_dir / "model" / "estimators" / f"{algo}.pkl")
+            self._estimators[algo] = joblib.load(
+                self.run_dir / "model" / "estimators" / f"{algo}.pkl"
+            )
         return self._estimators[algo]
 
     @property
@@ -123,14 +136,23 @@ class TrainedRun:
 
     def history_from_training(self, frame):
         """The training tail of each group whose rows in ``frame`` all come after training's last row in that group,
-        by the order column: the history training gave its test rows. None without the sequence section."""
+        by the order column: the history training gave its test rows. None without the sequence section.
+        """
         tail = self.training_tail
         if tail is None:
             return None
         group, order = self.sequence["group"], self.sequence["order"]
         rows = self.pipeline.conform(frame).select([group, order]).to_pandas()
-        first = rows.assign(_key=order_key(rows[order]).to_numpy()).groupby(group)["_key"].min()
-        last = tail.assign(_key=order_key(tail[order]).to_numpy()).groupby(group)["_key"].max()
+        first = (
+            rows.assign(_key=order_key(rows[order]).to_numpy())
+            .groupby(group)["_key"]
+            .min()
+        )
+        last = (
+            tail.assign(_key=order_key(tail[order]).to_numpy())
+            .groupby(group)["_key"]
+            .max()
+        )
         follows = [g for g in first.index if g in last.index and first[g] > last[g]]
         return tail[tail[group].isin(follows)].reset_index(drop=True)
 
@@ -139,7 +161,9 @@ class TrainedRun:
         X = self.pipeline.transform(self.pipeline.prepare(self.pipeline.conform(frame)))
         return pd.DataFrame(X, columns=self.pipeline.feature_names, index=_index(frame))
 
-    def predict_proba(self, frame, algorithms=None, history=None, allow_short_history=False):
+    def predict_proba(
+        self, frame, algorithms=None, history=None, allow_short_history=False
+    ):
         """Each algorithm's probability of the positive class for ``frame``'s rows, and the blend's.
 
         Parameters
@@ -160,44 +184,69 @@ class TrainedRun:
             One column per algorithm (and ``blend``), indexed like ``frame``.
         """
         if not self.classification:
-            raise ValueError("This run is not a classification; use predict for its values")
-        return self.predict_with_probabilities(frame, algorithms, history, allow_short_history)[1]
+            raise ValueError(
+                "This run is not a classification; use predict for its values"
+            )
+        return self.predict_with_probabilities(
+            frame, algorithms, history, allow_short_history
+        )[1]
 
     def predict(self, frame, algorithms=None, history=None, allow_short_history=False):
         """Each algorithm's predicted label (classification) or value, and the blend's, indexed like ``frame``."""
-        return self.predict_with_probabilities(frame, algorithms, history, allow_short_history)[0]
+        return self.predict_with_probabilities(
+            frame, algorithms, history, allow_short_history
+        )[0]
 
-    def predict_with_probabilities(self, frame, algorithms=None, history=None, allow_short_history=False):
+    def predict_with_probabilities(
+        self, frame, algorithms=None, history=None, allow_short_history=False
+    ):
         """(predictions, probabilities) as two DataFrames, from one pass; probabilities is None for a regression."""
         names = self._names(algorithms)
-        scored = list(dict.fromkeys([a for a in names if a != BLEND] + (self.blend if BLEND in names else [])))
+        scored = list(
+            dict.fromkeys(
+                [a for a in names if a != BLEND]
+                + (self.blend if BLEND in names else [])
+            )
+        )
         raw = self.pipeline.conform(frame)
         X = self.pipeline.transform(self.pipeline.prepare(raw))
-        if self.sequence:       # training stacked the tabular columns and the windows as one float32 matrix
+        if (
+            self.sequence
+        ):  # training stacked the tabular columns and the windows as one float32 matrix
             X = np.asarray(X, dtype=np.float32)
             if any(is_window_algo(a) for a in scored):
                 X = np.hstack([X, self._windows(raw, history, allow_short_history)])
         preds, probas = {}, {}
-        for algo in sorted(scored, key=is_window_algo):     # tabular first, as in training (torch after LightGBM)
+        for algo in sorted(
+            scored, key=is_window_algo
+        ):  # tabular first, as in training (torch after LightGBM)
             X_algo, _ = algo_matrix(self._selection, algo, X)
             estimator = self.estimator(algo)
             with _prediction_matrix(algo, estimator, X_algo) as inputs:
                 pred = estimator.predict(inputs)
                 if self.classification:
                     probas[algo] = estimator.predict_proba(inputs)[:, 1]
-            if self.classification and pred.ndim > 1 and pred.shape[1] > 1:   # one-hot class output
+            if (
+                self.classification and pred.ndim > 1 and pred.shape[1] > 1
+            ):  # one-hot class output
                 pred = np.argmax(pred, axis=1)
             preds[algo] = pred
-        if BLEND in names:      # the plain mean of the members, in training's order
+        if BLEND in names:  # the plain mean of the members, in training's order
             members = sorted(self.blend, key=is_window_algo)
             if self.classification:
                 probas[BLEND] = np.mean([probas[a] for a in members], axis=0)
                 preds[BLEND] = np.round(probas[BLEND], 0).astype(int)
             else:
-                preds[BLEND] = np.mean([preds[a] for a in members], axis=0)   # regression: the mean, not rounded
+                preds[BLEND] = np.mean(
+                    [preds[a] for a in members], axis=0
+                )  # regression: the mean, not rounded
         index = _index(frame)
         predictions = pd.DataFrame({a: preds[a] for a in names}, index=index)
-        probabilities = pd.DataFrame({a: probas[a] for a in names}, index=index) if self.classification else None
+        probabilities = (
+            pd.DataFrame({a: probas[a] for a in names}, index=index)
+            if self.classification
+            else None
+        )
         return predictions, probabilities
 
     def _names(self, algorithms):
@@ -217,33 +266,42 @@ class TrainedRun:
         if history is not None:
             if not isinstance(history, pl.DataFrame):
                 history = pl.from_pandas(pd.DataFrame(history).reset_index(drop=True))
-            past = history.select(columns).cast({c: self.pipeline.raw_schema[c] for c in columns}).to_pandas()
-            keys = [spec["group"], spec["order"]]   # a row in both is the frame's
+            past = (
+                history.select(columns)
+                .cast({c: self.pipeline.raw_schema[c] for c in columns})
+                .to_pandas()
+            )
+            keys = [spec["group"], spec["order"]]  # a row in both is the frame's
             seen = pd.MultiIndex.from_frame(frame[keys])
             past = past[~pd.MultiIndex.from_frame(past[keys]).isin(seen)]
         rows = pd.concat([past, frame], ignore_index=True)
         if not allow_short_history:
             refuse_short_history(rows, len(past), spec)
-        return window_block(rows, spec)[len(past):]
+        return window_block(rows, spec)[len(past) :]
 
 
 def refuse_short_history(rows, start, spec):
     """Refuse the rows from position ``start`` on that have fewer than ``window - 1`` earlier rows in their group
-    (with a session column, only rows whose session may begin before the rows given), naming how many and where."""
+    (with a session column, only rows whose session may begin before the rows given), naming how many and where.
+    """
     group, need = spec["group"], int(spec["window"]) - 1
-    keys = rows.assign(_key=order_key(rows[spec["order"]].reset_index(drop=True)).to_numpy())
+    keys = rows.assign(
+        _key=order_key(rows[spec["order"]].reset_index(drop=True)).to_numpy()
+    )
     keys = keys.sort_values([group, "_key"], kind="stable")
     short = keys.groupby(group, sort=False).cumcount() < need
-    if spec.get("session"):     # a window never crosses a session
+    if spec.get("session"):  # a window never crosses a session
         session = keys[spec["session"]]
         short &= session == session.groupby(keys[group], sort=False).transform("first")
     short = short[short & (short.index >= start)]
     if len(short):
         groups = sorted(map(str, keys.loc[short.index, group].unique()))
-        raise ValueError(f"{len(short)} rows (groups {', '.join(groups[:10])}) have fewer than {need} earlier rows "
-                         "in their group for their windows. Include earlier rows in the frame, or pass history= "
-                         "(history_from_training(frame) when the rows follow training's), or pass "
-                         "allow_short_history=True to score padded windows.")
+        raise ValueError(
+            f"{len(short)} rows (groups {', '.join(groups[:10])}) have fewer than {need} earlier rows "
+            "in their group for their windows. Include earlier rows in the frame, or pass history= "
+            "(history_from_training(frame) when the rows follow training's), or pass "
+            "allow_short_history=True to score padded windows."
+        )
 
 
 def _index(frame):
@@ -255,11 +313,17 @@ def load_run(run_dir):
     model_dir = Path(run_dir) / "model"
     pipeline_path = model_dir / "feature_pipeline.pkl"
     if not pipeline_path.exists():
-        raise FileNotFoundError(f"{run_dir} has no saved feature pipeline ({pipeline_path.name}). Runs trained before "
-                                "the feature steps were fitted on training rows only and saved cannot be scored "
-                                "again as training scored them; train the run again.")
+        raise FileNotFoundError(
+            f"{run_dir} has no saved feature pipeline ({pipeline_path.name}). Runs trained before "
+            "the feature steps were fitted on training rows only and saved cannot be scored "
+            "again as training scored them; train the run again."
+        )
     manifest = json.loads((model_dir / "manifest.json").read_text())
-    missing = [a for a in manifest["algorithms"] if not (model_dir / "estimators" / f"{a}.pkl").exists()]
+    missing = [
+        a
+        for a in manifest["algorithms"]
+        if not (model_dir / "estimators" / f"{a}.pkl").exists()
+    ]
     if missing:
         raise FileNotFoundError(f"{run_dir} lacks the saved estimators of {missing}")
     pipeline = joblib.load(pipeline_path)

@@ -105,7 +105,7 @@ With time series data, expect high importance for:
 
 ## Tips for Improvement
 
-1. **Add More Lags**: 
+1. **Add More Lags**:
    - Increase `n_lags` in configuration
    - Consider multiple lag orders (1, 7, 24 for hourly data)
 

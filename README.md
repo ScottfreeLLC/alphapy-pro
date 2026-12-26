@@ -37,6 +37,9 @@ or newer. The application and tests still support Python 3.12.
 Load only trusted model artifacts. LightGBM has no patched release for
 [GHSA-fhjh-xqqj-cjf5](https://github.com/advisories/GHSA-fhjh-xqqj-cjf5).
 AlphaPy uses interventional Tree SHAP with sampled training rows for LightGBM.
+Use a fitted LightGBM scikit-learn estimator for explanations. AlphaPy refuses
+raw Boosters and stops the explanation if SHAP drops the background or changes
+the requested mode. Avoid native contribution prediction on saved models.
 The reference distribution changes, so feature attributions can differ from
 older reports even when predictions match.
 

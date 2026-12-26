@@ -20,7 +20,7 @@ This guide will help you configure GitHub settings for the AlphaPy Pro project w
   - ✅ Require branches to be up to date before merging
   - Select these required checks:
     - `test (3.9)` - Python 3.9 tests
-    - `test (3.10)` - Python 3.10 tests  
+    - `test (3.10)` - Python 3.10 tests
     - `test (3.11)` - Python 3.11 tests
     - `pre-commit` - Code quality checks
 
@@ -138,7 +138,7 @@ No additional configuration needed for Actions unless you want to modify the wor
 ## Quick Setup Checklist
 
 - [ ] Set up branch protection for `main`
-- [ ] Set up branch protection for `develop`  
+- [ ] Set up branch protection for `develop`
 - [ ] Create issue labels
 - [ ] Configure repository settings
 - [ ] Set up `release` environment

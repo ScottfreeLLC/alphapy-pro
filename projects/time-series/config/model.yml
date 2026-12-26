@@ -2,7 +2,7 @@ project:
     directory         : .
     file_extension    : csv
     live_results      : False
-    submission_file   : 
+    submission_file   :
     submit_probas     : False
 
 model:

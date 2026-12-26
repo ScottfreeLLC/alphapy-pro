@@ -26,15 +26,14 @@
 # Imports
 #
 
-from alphapy.globals import SSEP
-
 import argparse
-from datetime import datetime, timedelta
 import glob
 import logging
 import os
 import re
+from datetime import datetime, timedelta
 
+from alphapy.globals import SSEP
 
 #
 # Initialize logger
@@ -46,6 +45,7 @@ logger = logging.getLogger(__name__)
 #
 # Function datetime_stamp
 #
+
 
 def datetime_stamp():
     r"""Returns today's datetime stamp.
@@ -66,6 +66,7 @@ def datetime_stamp():
 # Function ensure_dir
 #
 
+
 def ensure_dir(directory_path):
     if not os.path.exists(directory_path):
         os.makedirs(directory_path)
@@ -74,6 +75,7 @@ def ensure_dir(directory_path):
 #
 # Function most_recent_file
 #
+
 
 def most_recent_file(directory, file_spec):
     r"""Find the most recent file in a directory.
@@ -103,6 +105,7 @@ def most_recent_file(directory, file_spec):
 #
 # Function remove_list_items
 #
+
 
 def remove_list_items(elements, alist):
     r"""Remove one or more items from the given list.
@@ -134,6 +137,7 @@ def remove_list_items(elements, alist):
 #
 # Function split_duration
 #
+
 
 def split_duration(duration_str):
     r"""Subtract a number of days from a given date.
@@ -167,6 +171,7 @@ def split_duration(duration_str):
 #
 # Function subtract_days
 #
+
 
 def subtract_days(date_string, ndays):
     r"""Subtract a number of days from a given date.
@@ -203,6 +208,7 @@ def subtract_days(date_string, ndays):
 # Function valid_date
 #
 
+
 def valid_date(date_string):
     r"""Determine whether or not the given string is a valid date.
 
@@ -230,9 +236,9 @@ def valid_date(date_string):
     """
 
     try:
-        date_time = datetime.strptime(date_string, "%Y-%m-%d")
+        datetime.strptime(date_string, "%Y-%m-%d")
         return date_string
-    except:
+    except (ValueError, TypeError):
         message = "Not a valid date: '{0}'.".format(date_string)
         raise argparse.ArgumentTypeError(message)
 
@@ -240,6 +246,7 @@ def valid_date(date_string):
 #
 # Function valid_name
 #
+
 
 def valid_name(name):
     r"""Determine whether or not the given string is a valid

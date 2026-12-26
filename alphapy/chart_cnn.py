@@ -66,7 +66,7 @@ def render(windows: np.ndarray, channels: list[str]) -> np.ndarray:
     index = {c: i for i, c in enumerate(channels)}
     n, _, w = windows.shape
     height = image_height(w)
-    price_rows = height - height // 5 - 1                       # the bottom fifth holds volume, one row gap
+    price_rows = height - height // 5 - 1  # the bottom fifth holds volume, one row gap
     op, hi_, lo_, cl = (windows[:, index[k], :] for k in PRICE_CHANNELS)
     present = windows[:, -1, :] > 0
     volume = windows[:, index["volume"], :] if "volume" in index else np.zeros_like(cl)
@@ -74,14 +74,21 @@ def render(windows: np.ndarray, channels: list[str]) -> np.ndarray:
         hi = np.where(present, hi_, -np.inf).max(axis=1, keepdims=True)
         lo = np.where(present, lo_, np.inf).min(axis=1, keepdims=True)
         span = np.where(hi > lo, hi - lo, 1.0)
-        level = lambda p: np.clip(np.round((p - lo) / span * (price_rows - 1)), 0, price_rows - 1).astype(int)  # noqa: E731
+
+        def level(p):
+            return np.clip(
+                np.round((p - lo) / span * (price_rows - 1)), 0, price_rows - 1
+            ).astype(int)
+
         count = np.cumsum(present, axis=1)
         moving = np.cumsum(np.where(present, cl, 0.0), axis=1) / np.maximum(count, 1)
         vmax = np.where(present, volume, 0.0).max(axis=1, keepdims=True)
-        vol_rows = np.where(vmax > 0, np.round(volume / np.where(vmax > 0, vmax, 1) * (height // 5)), 0).astype(int)
+        vol_rows = np.where(
+            vmax > 0, np.round(volume / np.where(vmax > 0, vmax, 1) * (height // 5)), 0
+        ).astype(int)
     rows = np.arange(n)[:, None]
     images = np.zeros((n, height, 3 * w), dtype=np.uint8)
-    top = price_rows - 1                                        # image row 0 is the top: price level k is row top-k
+    top = price_rows - 1  # image row 0 is the top: price level k is row top-k
     ol, hl, ll, cl_, ml = level(op), level(hi_), level(lo_), level(cl), level(moving)
     for t in range(w):
         on = present[:, t]
@@ -89,10 +96,10 @@ def render(windows: np.ndarray, channels: list[str]) -> np.ndarray:
         images[r, top - ol[on, t], 3 * t] = 255
         images[r, top - cl_[on, t], 3 * t + 2] = 255
         images[r, top - ml[on, t], 3 * t + 1] = 255
-        for k in range(price_rows):                              # the high-low bar
+        for k in range(price_rows):  # the high-low bar
             inside = on & (ll[:, t] <= k) & (k <= hl[:, t])
             images[rows[inside, 0], top - k, 3 * t + 1] = 255
-        for k in range(height // 5):                             # the volume bar, from the bottom
+        for k in range(height // 5):  # the volume bar, from the bottom
             tall = on & (vol_rows[:, t] > k)
             images[rows[tall, 0], height - 1 - k, 3 * t + 1] = 255
     return images
@@ -117,14 +124,33 @@ def _network(window, height):
     stride, dilation, padding = first_layer(window)
     layers, c_in = [], 1
     for b in range(blocks):
-        c_out = 64 * 2 ** b
-        conv = (nn.Conv2d(c_in, c_out, (5, 3), stride=(stride, 1), dilation=(dilation, 1), padding=(padding, 1))
-                if b == 0 else nn.Conv2d(c_in, c_out, (5, 3), padding=(2, 1)))
-        layers += [conv, nn.BatchNorm2d(c_out), nn.LeakyReLU(0.01), nn.MaxPool2d((2, 1))]
+        c_out = 64 * 2**b
+        conv = (
+            nn.Conv2d(
+                c_in,
+                c_out,
+                (5, 3),
+                stride=(stride, 1),
+                dilation=(dilation, 1),
+                padding=(padding, 1),
+            )
+            if b == 0
+            else nn.Conv2d(c_in, c_out, (5, 3), padding=(2, 1))
+        )
+        layers += [
+            conv,
+            nn.BatchNorm2d(c_out),
+            nn.LeakyReLU(0.01),
+            nn.MaxPool2d((2, 1)),
+        ]
         c_in = c_out
     convs = nn.Sequential(*layers, nn.Flatten())
     from alphapy.networks import torch_threads
-    with torch.no_grad(), torch_threads(1):     # any torch CPU work keeps to one thread (alphapy.networks)
+
+    with (
+        torch.no_grad(),
+        torch_threads(1),
+    ):  # any torch CPU work keeps to one thread (alphapy.networks)
         n_flat = convs.eval()(torch.zeros(2, 1, height, 3 * window)).shape[1]
     body = nn.Sequential(convs, nn.Dropout(0.5), nn.Linear(n_flat, 1))
     with torch_threads(1):
@@ -137,9 +163,21 @@ def _network(window, height):
 class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
     """The chart-image CNN, trained on the rows ``fit`` receives (the latest ``validation`` share for early stopping)."""
 
-    def __init__(self, n_channels=6, window=20, channels=("open", "high", "low", "close", "volume", "_mask"),
-                 epochs=30, batch_size=128, lr=1e-5, validation=0.1, patience=2, min_epochs=5, device="auto",
-                 torch_threads=1, random_state=0):
+    def __init__(
+        self,
+        n_channels=6,
+        window=20,
+        channels=("open", "high", "low", "close", "volume", "_mask"),
+        epochs=30,
+        batch_size=128,
+        lr=1e-5,
+        validation=0.1,
+        patience=2,
+        min_epochs=5,
+        device="auto",
+        torch_threads=1,
+        random_state=0,
+    ):
         self.n_channels = n_channels
         self.window = window
         self.channels = channels
@@ -157,41 +195,59 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
         width = self.n_channels * self.window
         X = np.asarray(X, dtype=np.float32)
         if X.shape[1] != width:
-            raise ValueError(f"Expected the {width}-column window block, got {X.shape[1]} columns")
+            raise ValueError(
+                f"Expected the {width}-column window block, got {X.shape[1]} columns"
+            )
         return unflatten(X, self.n_channels, self.window)
 
     def _images(self, windows):
         import torch
-        return torch.from_numpy(render(windows, list(self.channels))).float().div_(255.0).unsqueeze(1)
+
+        return (
+            torch.from_numpy(render(windows, list(self.channels)))
+            .float()
+            .div_(255.0)
+            .unsqueeze(1)
+        )
 
     def _logits(self, windows):
         import torch
 
         self.net_.eval()
         with torch.no_grad():
-            return torch.cat([self.net_(self._images(windows[i:i + 2048]).to(self.device_)).squeeze(-1).cpu()
-                              for i in range(0, len(windows), 2048)])
+            return torch.cat(
+                [
+                    self.net_(self._images(windows[i : i + 2048]).to(self.device_))
+                    .squeeze(-1)
+                    .cpu()
+                    for i in range(0, len(windows), 2048)
+                ]
+            )
 
     def _recalibrate(self, windows, rows=20000):
         """Batch-normalisation statistics recomputed on up to ``rows`` training windows with the current weights; the
-        running averages lag behind the weights and make evaluation-mode outputs wrong (huge logits)."""
+        running averages lag behind the weights and make evaluation-mode outputs wrong (huge logits).
+        """
         import torch
 
         norms = [m for m in self.net_.modules() if isinstance(m, torch.nn.BatchNorm2d)]
         for m in norms:
             m.reset_running_stats()
-            m.momentum = None                          # a cumulative average over the pass
-        sample = windows[np.random.default_rng(self.random_state).permutation(len(windows))[:rows]]
+            m.momentum = None  # a cumulative average over the pass
+        sample = windows[
+            np.random.default_rng(self.random_state).permutation(len(windows))[:rows]
+        ]
         self.net_.train()
         with torch.no_grad():
             for i in range(0, len(sample), 512):
-                self.net_(self._images(sample[i:i + 512]).to(self.device_))
+                self.net_(self._images(sample[i : i + 512]).to(self.device_))
         for m in norms:
             m.momentum = 0.1
         self.net_.eval()
 
     def fit(self, X, y):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._fit(X, y)
 
@@ -199,11 +255,14 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
         import torch
 
         from alphapy.networks import _device
+
         torch.manual_seed(self.random_state)
         y = np.asarray(y).ravel()
         self.classes_ = np.unique(y)
         if len(self.classes_) != 2:
-            raise ValueError(f"ChartCNNClassifier needs two classes, got {len(self.classes_)}")
+            raise ValueError(
+                f"ChartCNNClassifier needs two classes, got {len(self.classes_)}"
+            )
         windows, y = self._windows(X), (y == self.classes_[1]).astype(np.float32)
         cut = int(len(y) * (1 - self.validation)) if self.validation else len(y)
         self.device_ = _device(self.device)
@@ -217,7 +276,9 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
             for idx in torch.randperm(cut, generator=generator).split(self.batch_size):
                 idx = idx.numpy()
                 opt.zero_grad()
-                logits = self.net_(self._images(windows[idx]).to(self.device_)).squeeze(-1)
+                logits = self.net_(self._images(windows[idx]).to(self.device_)).squeeze(
+                    -1
+                )
                 loss_fn(logits, torch.from_numpy(y[idx]).to(self.device_)).backward()
                 opt.step()
             self._recalibrate(windows[:cut])
@@ -226,7 +287,9 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
             val = float(loss_fn(self._logits(windows[cut:]), torch.from_numpy(y[cut:])))
             if val < best - 1e-5:
                 best, waited = val, 0
-                best_state = {k: v.detach().clone() for k, v in self.net_.state_dict().items()}
+                best_state = {
+                    k: v.detach().clone() for k, v in self.net_.state_dict().items()
+                }
             else:
                 waited += 1
                 if waited >= self.patience and epoch + 1 >= self.min_epochs:
@@ -238,11 +301,13 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
 
     def predict_proba(self, X):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._predict_proba(X)
 
     def _predict_proba(self, X):
         import torch
+
         p = torch.sigmoid(self._logits(self._windows(X))).numpy().astype(np.float64)
         return np.column_stack([1 - p, p])
 
@@ -252,7 +317,9 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
     def __getstate__(self):
         state = self.__dict__.copy()
         if "net_" in state:
-            state["net_weights_"] = {k: v.detach().cpu() for k, v in self.net_.state_dict().items()}
+            state["net_weights_"] = {
+                k: v.detach().cpu() for k, v in self.net_.state_dict().items()
+            }
             del state["net_"], state["device_"]
         return state
 
@@ -261,7 +328,9 @@ class ChartCNNClassifier(ClassifierMixin, BaseEstimator):
         self.__dict__.update(state)
         if weights is not None:
             import torch
+
             from alphapy.networks import torch_threads
+
             with torch_threads(1):
                 self.net_ = _network(self.window, image_height(self.window))
                 self.net_.load_state_dict(weights)

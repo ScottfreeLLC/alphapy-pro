@@ -16,8 +16,8 @@ model:
     optuna_trials     : 100
     optuna_timeout    : 600
     ranking           :
-        group_id      : 
-        group_size    : 
+        group_id      :
+        group_size    :
     pvalue_level      : 0.01
     rfe               :
         option        : False

@@ -84,13 +84,21 @@ def _encoder(n_channels, hidden, out, depth):
             super().__init__()
             self.project = nn.Linear(n_channels, hidden)
             widths = [hidden] * depth + [out]
-            self.blocks = nn.Sequential(*[Block(widths[i - 1] if i else hidden, widths[i], 2 ** i)
-                                          for i in range(len(widths))])
+            self.blocks = nn.Sequential(
+                *[
+                    Block(widths[i - 1] if i else hidden, widths[i], 2**i)
+                    for i in range(len(widths))
+                ]
+            )
 
-        def forward(self, x, mask=False):          # x: (batch, time, channels) -> (batch, time, out)
+        def forward(
+            self, x, mask=False
+        ):  # x: (batch, time, channels) -> (batch, time, out)
             h = self.project(x)
-            if mask:                               # the paper's binomial timestamp masking (p = 0.5)
-                keep = torch.bernoulli(torch.full(h.shape[:2], 0.5, device=h.device)).bool()
+            if mask:  # the paper's binomial timestamp masking (p = 0.5)
+                keep = torch.bernoulli(
+                    torch.full(h.shape[:2], 0.5, device=h.device)
+                ).bool()
                 h = h * keep.unsqueeze(-1)
             return self.blocks(h.transpose(1, 2)).transpose(1, 2)
 
@@ -104,9 +112,11 @@ def _instance_loss(z1, z2):
     b = z1.size(0)
     if b == 1:
         return z1.new_tensor(0.0)
-    z = torch.cat([z1, z2], dim=0).transpose(0, 1)             # (time, 2b, dim)
+    z = torch.cat([z1, z2], dim=0).transpose(0, 1)  # (time, 2b, dim)
     sim = torch.matmul(z, z.transpose(1, 2))
-    logits = torch.tril(sim, diagonal=-1)[:, :, :-1] + torch.triu(sim, diagonal=1)[:, :, 1:]
+    logits = (
+        torch.tril(sim, diagonal=-1)[:, :, :-1] + torch.triu(sim, diagonal=1)[:, :, 1:]
+    )
     logits = -F.log_softmax(logits, dim=-1)
     i = torch.arange(b, device=z1.device)
     return (logits[:, i, b + i - 1].mean() + logits[:, b + i, i].mean()) / 2
@@ -119,9 +129,11 @@ def _temporal_loss(z1, z2):
     t = z1.size(1)
     if t == 1:
         return z1.new_tensor(0.0)
-    z = torch.cat([z1, z2], dim=1)                             # (batch, 2t, dim)
+    z = torch.cat([z1, z2], dim=1)  # (batch, 2t, dim)
     sim = torch.matmul(z, z.transpose(1, 2))
-    logits = torch.tril(sim, diagonal=-1)[:, :, :-1] + torch.triu(sim, diagonal=1)[:, :, 1:]
+    logits = (
+        torch.tril(sim, diagonal=-1)[:, :, :-1] + torch.triu(sim, diagonal=1)[:, :, 1:]
+    )
     logits = -F.log_softmax(logits, dim=-1)
     i = torch.arange(t, device=z1.device)
     return (logits[:, i, t + i - 1].mean() + logits[:, t + i, i].mean()) / 2
@@ -134,7 +146,9 @@ def hierarchical_loss(z1, z2, alpha=0.5):
 
     loss, levels = 0.0, 0
     while z1.size(1) > 1:
-        loss = loss + alpha * _instance_loss(z1, z2) + (1 - alpha) * _temporal_loss(z1, z2)
+        loss = (
+            loss + alpha * _instance_loss(z1, z2) + (1 - alpha) * _temporal_loss(z1, z2)
+        )
         levels += 1
         z1 = F.max_pool1d(z1.transpose(1, 2), 2).transpose(1, 2)
         z2 = F.max_pool1d(z2.transpose(1, 2), 2).transpose(1, 2)
@@ -147,14 +161,30 @@ def hierarchical_loss(z1, z2, alpha=0.5):
 class TS2VecLearner:
     """Feature learner for ``LearnedFeatureClassifier``: fit trains the encoder on the given windows (no labels)."""
 
-    def __init__(self, hidden=64, out=128, depth=4, epochs=20, batch_size=256, lr=1e-3, device="auto",
-                 torch_threads=1, random_state=0, n_jobs=1):
+    def __init__(
+        self,
+        hidden=64,
+        out=128,
+        depth=4,
+        epochs=20,
+        batch_size=256,
+        lr=1e-3,
+        device="auto",
+        torch_threads=1,
+        random_state=0,
+        n_jobs=1,
+    ):
         self.hidden, self.out, self.depth = hidden, out, depth
         self.epochs, self.batch_size, self.lr = epochs, batch_size, lr
-        self.device, self.torch_threads, self.random_state = device, torch_threads, random_state
+        self.device, self.torch_threads, self.random_state = (
+            device,
+            torch_threads,
+            random_state,
+        )
 
     def fit(self, windows, y=None):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._fit(windows, y)
 
@@ -162,22 +192,30 @@ class TS2VecLearner:
         import torch
 
         from alphapy.networks import _device
+
         torch.manual_seed(self.random_state)
         rng = np.random.default_rng(self.random_state)
         self.device_ = _device(self.device)
         # Channels standardised on the fit rows' present bars (prices arrive as ratios near 1; unstandardised, weak
         # shapes were lost), padding kept at zero and the mask as it is.
         from alphapy.networks import standardise, standardise_stats
+
         self.mean_, self.std_ = standardise_stats(windows)
         windows = standardise(windows, self.mean_, self.std_)
-        x = torch.from_numpy(np.ascontiguousarray(windows.transpose(0, 2, 1)))   # (rows, time, channels)
-        self.encoder_ = _encoder(x.shape[2], self.hidden, self.out, self.depth).to(self.device_)
+        x = torch.from_numpy(
+            np.ascontiguousarray(windows.transpose(0, 2, 1))
+        )  # (rows, time, channels)
+        self.encoder_ = _encoder(x.shape[2], self.hidden, self.out, self.depth).to(
+            self.device_
+        )
         opt = torch.optim.AdamW(self.encoder_.parameters(), lr=self.lr)
         t = x.shape[1]
         for _ in range(self.epochs):
             self.encoder_.train()
-            for idx in torch.randperm(len(x), generator=torch.Generator().manual_seed(int(rng.integers(1 << 30)))
-                                      ).split(self.batch_size):
+            for idx in torch.randperm(
+                len(x),
+                generator=torch.Generator().manual_seed(int(rng.integers(1 << 30))),
+            ).split(self.batch_size):
                 batch = x[idx].to(self.device_)
                 # The paper's two views: [a1, b1) and [a2, b2) overlap on [a2, b1), the last `crop` bars of the first
                 # and the first `crop` bars of the second (a1 <= a2 < b1 <= b2).
@@ -196,6 +234,7 @@ class TS2VecLearner:
 
     def transform(self, windows):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._transform(windows)
 
@@ -203,18 +242,23 @@ class TS2VecLearner:
         import torch
 
         from alphapy.networks import standardise
+
         windows = standardise(windows, self.mean_, self.std_)
         x = torch.from_numpy(np.ascontiguousarray(windows.transpose(0, 2, 1)))
         with torch.no_grad():
-            parts = [self.encoder_(x[i:i + 4096].to(self.device_)).max(dim=1).values.cpu()
-                     for i in range(0, len(x), 4096)]
+            parts = [
+                self.encoder_(x[i : i + 4096].to(self.device_)).max(dim=1).values.cpu()
+                for i in range(0, len(x), 4096)
+            ]
         return torch.cat(parts).numpy().astype(np.float32)
 
     def __getstate__(self):
         # The encoder's layers are built inside a function, so it pickles as CPU weights and is rebuilt on loading.
         state = self.__dict__.copy()
         if "encoder_" in state:
-            state["encoder_weights_"] = {k: v.detach().cpu() for k, v in self.encoder_.state_dict().items()}
+            state["encoder_weights_"] = {
+                k: v.detach().cpu() for k, v in self.encoder_.state_dict().items()
+            }
             state["n_channels_"] = self.mean_.shape[0]
             del state["encoder_"], state["device_"]
         return state
@@ -224,9 +268,13 @@ class TS2VecLearner:
         self.__dict__.update(state)
         if weights is not None:
             import torch
+
             from alphapy.networks import torch_threads
+
             with torch_threads(1):
-                self.encoder_ = _encoder(state["n_channels_"], self.hidden, self.out, self.depth)
+                self.encoder_ = _encoder(
+                    state["n_channels_"], self.hidden, self.out, self.depth
+                )
                 self.encoder_.load_state_dict(weights)
             self.encoder_.eval()
             self.device_ = torch.device("cpu")

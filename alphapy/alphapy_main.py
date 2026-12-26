@@ -22,73 +22,58 @@
 ################################################################################
 
 
-#
-# Suppress Warnings
-#
-
-import optuna
-import pandas as pd
-import warnings
-warnings.simplefilter(action='ignore', category=DeprecationWarning)
-warnings.simplefilter(action='ignore', category=FutureWarning)
-warnings.simplefilter(action='ignore', category=pd.errors.PerformanceWarning)
-warnings.filterwarnings('ignore', category=optuna.exceptions.ExperimentalWarning)
-
-
-#
-# Imports
-#
-
 import argparse
 import logging
-import numpy as np
 import os
-import polars as pl
 import shutil
-from sklearn.model_selection import train_test_split
 import sys
-import yaml
+import warnings
 
-from alphapy.data import get_data
-from alphapy.data import shuffle_data
-from alphapy.estimators import get_estimators
-from alphapy.estimators import scorers
-from alphapy.estimators import is_window_algo
-from alphapy.sequence import append_windows
-from alphapy.sequence import history_tail
-from alphapy.sequence import window_columns
-from alphapy.features import apply_transforms
-from alphapy.features import create_crosstabs
-from alphapy.features import drop_features
-from alphapy.features import FeaturePipeline
-from alphapy.features import save_features
-from alphapy.features import select_features_lofo
-from alphapy.features import select_features_univariate
-from alphapy.frame import sequence_frame
-from alphapy.frame import write_frame
-from alphapy.globals import PSEP, SSEP, USEP
-from alphapy.globals import ModelType
-from alphapy.globals import Partition, datasets
-from alphapy.inference import BLEND
-from alphapy.inference import load_run
-from alphapy.model import first_fit
-from alphapy.model import generate_metrics
-from alphapy.model import get_model_config
-from alphapy.model import make_predictions
-from alphapy.model import Model
-from alphapy.model import select_best_model
-from alphapy.model import predict_blend
-from alphapy.model import save_feature_map
-from alphapy.model import save_metrics
-from alphapy.model import save_predictions
-from alphapy.model import save_estimators
-from alphapy.model import save_feature_pipeline
-from alphapy.model import save_predictor
-from alphapy.optimize import hyper_grid_search
-from alphapy.optimize import rfecv_search
+import numpy as np
+import optuna
+import pandas as pd
+import polars as pl
+import yaml
+from sklearn.model_selection import train_test_split
+
+from alphapy.data import get_data, shuffle_data
+from alphapy.estimators import get_estimators, is_window_algo, scorers
+from alphapy.features import (
+    FeaturePipeline,
+    apply_transforms,
+    create_crosstabs,
+    drop_features,
+    save_features,
+    select_features_lofo,
+    select_features_univariate,
+)
+from alphapy.frame import sequence_frame, write_frame
+from alphapy.globals import PSEP, SSEP, USEP, ModelType, Partition, datasets
+from alphapy.inference import BLEND, load_run
+from alphapy.model import (
+    Model,
+    first_fit,
+    generate_metrics,
+    get_model_config,
+    make_predictions,
+    predict_blend,
+    save_estimators,
+    save_feature_map,
+    save_feature_pipeline,
+    save_metrics,
+    save_predictions,
+    save_predictor,
+    select_best_model,
+)
+from alphapy.optimize import hyper_grid_search, rfecv_search
 from alphapy.plots import generate_plots
-from alphapy.utilities import datetime_stamp
-from alphapy.utilities import most_recent_file
+from alphapy.sequence import append_windows, history_tail, window_columns
+from alphapy.utilities import datetime_stamp, most_recent_file
+
+warnings.simplefilter(action="ignore", category=DeprecationWarning)
+warnings.simplefilter(action="ignore", category=FutureWarning)
+warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+warnings.filterwarnings("ignore", category=optuna.exceptions.ExperimentalWarning)
 
 
 #
@@ -101,6 +86,7 @@ logger = logging.getLogger(__name__)
 #
 # Function get_alphapy_config
 #
+
 
 def get_alphapy_config(alphapy_root):
     r"""Read the configuration file for AlphaPy.
@@ -117,19 +103,19 @@ def get_alphapy_config(alphapy_root):
 
     """
 
-    logger.info('*'*80)
+    logger.info("*" * 80)
     logger.info("AlphaPy Configuration")
 
     # Read AlphaPy configuration file
 
-    full_path = SSEP.join([alphapy_root, 'config', 'alphapy.yml'])
-    with open(full_path, 'r') as ymlfile:
+    full_path = SSEP.join([alphapy_root, "config", "alphapy.yml"])
+    with open(full_path, "r") as ymlfile:
         specs = yaml.safe_load(ymlfile)
-    specs['alphapy_root'] = alphapy_root
+    specs["alphapy_root"] = alphapy_root
 
-    logger.info('ALPHAPY PARAMETERS:')
+    logger.info("ALPHAPY PARAMETERS:")
     for spec in specs.keys():
-        logger.info('%s: %s', spec, specs[spec])
+        logger.info("%s: %s", spec, specs[spec])
 
     return specs
 
@@ -138,55 +124,21 @@ def get_alphapy_config(alphapy_root):
 # Function training_pipeline
 #
 
-def training_pipeline(alphapy_specs, model):
-    r"""AlphaPy Training Pipeline
 
-    Parameters
-    ----------
-    alphapy_specs : dict
-        The specifications for controlling the AlphaPy pipeline.
-    model : alphapy.Model
-        The model object for controlling the pipeline.
-
-    Returns
-    -------
-    model : alphapy.Model
-        The final results are stored in the model object.
-
-    Raises
-    ------
-    KeyError
-        If the number of columns of the train and test data do not match,
-        then this exception is raised.
-
-    """
-
-    logger.info("Training Pipeline")
-
-    # Unpack the model specifications
-
-    run_dir = model.specs['run_dir']
-    drop = model.specs['drop']
-    extension = model.specs['extension']
-    fs_lofo = model.specs['fs_lofo']
-    fs_lofo_algorithms = model.specs.get('fs_lofo_algorithms', [])
-    fs_univariate = model.specs['fs_univariate']
-    group_id = model.specs['rank_group_id']
-    grid_search = model.specs['grid_search']
-    model_type = model.specs['model_type']
-    rfe = model.specs['rfe']
-    scorer = model.specs['scorer']
-    seed = model.specs['seed']
-    separator = model.specs['separator']
-    shuffle = model.specs['shuffle']
-    split = model.specs['split']
-    target = model.specs['target']
-    ts_date = model.specs['ts_date_index']
-    ts_forecast = model.specs['ts_forecast']
-    ts_group_id = model.specs['ts_group_id']
-    ts_leaders = model.specs['ts_leaders']
-    ts_n_lags = model.specs['ts_n_lags']
-    ts_option = model.specs['ts_option']
+def _load_partitions(model):
+    """Read or split training data and record the original rows and groups."""
+    group_id = model.specs["rank_group_id"]
+    model_type = model.specs["model_type"]
+    seed = model.specs["seed"]
+    shuffle = model.specs["shuffle"]
+    split = model.specs["split"]
+    target = model.specs["target"]
+    ts_date = model.specs["ts_date_index"]
+    ts_forecast = model.specs["ts_forecast"]
+    ts_group_id = model.specs["ts_group_id"]
+    ts_leaders = model.specs["ts_leaders"]
+    ts_n_lags = model.specs["ts_n_lags"]
+    ts_option = model.specs["ts_option"]
 
     # Get train and test data
 
@@ -201,11 +153,15 @@ def training_pipeline(alphapy_specs, model):
             logger.info("Splitting Training Data for Time Series")
             df_train = pl.concat([X_train, y_train], how="horizontal")
             df_sorted = df_train.sort(ts_date)
-            df_sorted = sequence_frame(df_sorted, target, ts_date,
-                                       forecast_period=ts_forecast,
-                                       n_lags=ts_n_lags,
-                                       leaders=ts_leaders,
-                                       group_id=ts_group_id)
+            df_sorted = sequence_frame(
+                df_sorted,
+                target,
+                ts_date,
+                forecast_period=ts_forecast,
+                n_lags=ts_n_lags,
+                leaders=ts_leaders,
+                group_id=ts_group_id,
+            )
             split_index = int((1.0 - split) * df_sorted.shape[0])
             split_date = df_sorted[split_index, ts_date]
             df_train = df_sorted.filter(pl.col(ts_date) <= split_date)
@@ -220,8 +176,12 @@ def training_pipeline(alphapy_specs, model):
             columns_X = X_train.columns
             columns_y = y_train.columns
             X_train_np, X_test_np, y_train_np, y_test_np = train_test_split(
-                X_train.to_numpy(), y_train.to_numpy(),
-                test_size=split, random_state=seed, shuffle=shuffle)
+                X_train.to_numpy(),
+                y_train.to_numpy(),
+                test_size=split,
+                random_state=seed,
+                shuffle=shuffle,
+            )
             X_train = pl.DataFrame(X_train_np, schema=columns_X)
             X_test = pl.DataFrame(X_test_np, schema=columns_X)
             y_train = pl.DataFrame(y_train_np, schema=columns_y)
@@ -230,7 +190,7 @@ def training_pipeline(alphapy_specs, model):
     # Save original train/test data
 
     model.df_X_train = X_train
-    cv_blocks_column = model.specs.get('cv_blocks_column')
+    cv_blocks_column = model.specs.get("cv_blocks_column")
     if cv_blocks_column:
         model.cv_blocks_train = X_train[cv_blocks_column].to_numpy()
     model.df_y_train = y_train
@@ -272,6 +232,20 @@ def training_pipeline(alphapy_specs, model):
         logger.info("Unique Testing Values for %s : %s", target, uv)
         logger.info("Unique Testing Counts for %s : %s", target, uc)
 
+    return model
+
+
+def _prepare_features(model):
+    """Align partitions, fit the feature pipeline and apply shared selection."""
+    run_dir = model.specs["run_dir"]
+    drop = model.specs["drop"]
+    extension = model.specs["extension"]
+    fs_univariate = model.specs["fs_univariate"]
+    model_type = model.specs["model_type"]
+    separator = model.specs["separator"]
+    target = model.specs["target"]
+    X_train, X_test = model.df_X_train, model.df_X_test
+    y_train, y_test = model.df_y_train, model.df_y_test
     # Merge training and test data
 
     if X_train.shape[1] == X_test.shape[1]:
@@ -279,11 +253,15 @@ def training_pipeline(alphapy_specs, model):
         # Align test schema to train schema to avoid type mismatches
         # This handles cases where Polars infers different types for small test sets
         train_schema = X_train.schema
-        X_test_aligned = X_test.cast({col: dtype for col, dtype in train_schema.items()})
+        X_test_aligned = X_test.cast(
+            {col: dtype for col, dtype in train_schema.items()}
+        )
         X_all = pl.concat([X_train, X_test_aligned])
     else:
-        raise IndexError("The number of training and test columns [%d, %d] must match." %
-                         (X_train.shape[1], X_test.shape[1]))
+        raise IndexError(
+            "The number of training and test columns [%d, %d] must match."
+            % (X_train.shape[1], X_test.shape[1])
+        )
 
     # Apply transforms to the feature matrix
     X_all = apply_transforms(model, X_all)
@@ -293,7 +271,7 @@ def training_pipeline(alphapy_specs, model):
 
     # Save the train and test files with extracted and dropped features
 
-    data_dir = SSEP.join([run_dir, 'input'])
+    data_dir = SSEP.join([run_dir, "input"])
     # train data
     df_train = X_all[:split_point].clone()
     df_train = pl.concat([df_train, y_train], how="horizontal")
@@ -320,12 +298,14 @@ def training_pipeline(alphapy_specs, model):
 
     # Append the raw window block [if the sequence section is on]; tabular algorithms never see it
 
-    spec = model.specs.get('sequence')
+    spec = model.specs.get("sequence")
     if spec:
         X_all = append_windows(model, np.vstack([X_train, X_test]))
         X_train, X_test = np.array_split(X_all, [split_point])
         model = save_features(model, X_train, X_test)
-        pipeline.history = history_tail(model.df_X_train.select(window_columns(spec)).to_pandas(), spec)
+        pipeline.history = history_tail(
+            model.df_X_train.select(window_columns(spec)).to_pandas(), spec
+        )
 
     # Shuffle the data [if specified]
     model = shuffle_data(model)
@@ -334,8 +314,38 @@ def training_pipeline(alphapy_specs, model):
 
     if fs_univariate:
         model = select_features_univariate(model)
+    return model
 
-    # Get the available classifiers and regressors 
+
+def _fit_tabular(model, algo, estimator):
+    est = estimator.estimator
+    fs_lofo = model.specs["fs_lofo"]
+    fs_lofo_algorithms = model.specs.get("fs_lofo_algorithms", [])
+    grid_search = model.specs["grid_search"]
+    rfe = model.specs["rfe"]
+    # select LOFO features
+    if fs_lofo and (not fs_lofo_algorithms or algo in fs_lofo_algorithms):
+        select_features_lofo(model, algo, est)
+    # run classic train/test model pipeline
+    model = first_fit(model, algo, est)
+    # recursive feature elimination
+    if rfe:
+        has_coef = hasattr(est, "coef_")
+        has_fimp = hasattr(est, "feature_importances_")
+        if has_coef or has_fimp:
+            model = rfecv_search(model, algo)
+        else:
+            logger.info("No RFE Available for %s", algo)
+    # grid search
+    if grid_search:
+        model = hyper_grid_search(model, estimator)
+    # predictions
+    return make_predictions(model, algo)
+
+
+def _fit_algorithms(alphapy_specs, model):
+    scorer = model.specs["scorer"]
+    # Get the available classifiers and regressors
 
     logger.info("Getting All Estimators")
     estimators = get_estimators(alphapy_specs, model)
@@ -374,33 +384,55 @@ def training_pipeline(alphapy_specs, model):
                     store.pop(algo, None)
             continue
         if est is not None:
-            # select LOFO features
-            if fs_lofo and (not fs_lofo_algorithms or algo in fs_lofo_algorithms):
-                select_features_lofo(model, algo, est)
-            # run classic train/test model pipeline
-            model = first_fit(model, algo, est)
-            # recursive feature elimination
-            if rfe:
-                has_coef = hasattr(est, "coef_")
-                has_fimp = hasattr(est, "feature_importances_")
-                if has_coef or has_fimp:
-                    model = rfecv_search(model, algo)
-                else:
-                    logger.info("No RFE Available for %s", algo)
-            # grid search
-            if grid_search:
-                model = hyper_grid_search(model, estimator)
-            # predictions
-            model = make_predictions(model, algo)
+            model = _fit_tabular(model, algo, estimator)
 
+    _remove_failed_algorithms(model, failed_algos)
+    return model
+
+
+def _remove_failed_algorithms(model, failed_algos):
     # Remove algorithms that failed to load or run, and say so plainly
     for algo in failed_algos:
         model.algolist.remove(algo)
         logger.info("Removed unavailable algorithm %s from model", algo)
     if failed_algos:
-        logger.warning("Algorithms not in this run's results: %s", ", ".join(failed_algos))
+        logger.warning(
+            "Algorithms not in this run's results: %s", ", ".join(failed_algos)
+        )
     if not model.algolist:
-        raise RuntimeError(f"No algorithm could run (requested: {', '.join(failed_algos)}); see the log for each")
+        raise RuntimeError(
+            f"No algorithm could run (requested: {', '.join(failed_algos)}); see the log for each"
+        )
+
+
+def training_pipeline(alphapy_specs, model):
+    r"""AlphaPy Training Pipeline
+
+    Parameters
+    ----------
+    alphapy_specs : dict
+        The specifications for controlling the AlphaPy pipeline.
+    model : alphapy.Model
+        The model object for controlling the pipeline.
+
+    Returns
+    -------
+    model : alphapy.Model
+        The final results are stored in the model object.
+
+    Raises
+    ------
+    IndexError
+        If the number of columns of the train and test data do not match,
+        then this exception is raised.
+
+    """
+
+    logger.info("Training Pipeline")
+
+    model = _load_partitions(model)
+    model = _prepare_features(model)
+    model = _fit_algorithms(alphapy_specs, model)
 
     # Create a blended estimator
 
@@ -429,7 +461,7 @@ def training_pipeline(alphapy_specs, model):
 
     # Save the model and metrics
 
-    save_predictor(model, 'BEST')
+    save_predictor(model, "BEST")
     save_estimators(model)
     save_feature_pipeline(model)
     save_feature_map(model)
@@ -442,6 +474,7 @@ def training_pipeline(alphapy_specs, model):
 #
 # Function prediction_pipeline
 #
+
 
 def prediction_pipeline(alphapy_specs, model):
     r"""AlphaPy Prediction Pipeline
@@ -479,15 +512,17 @@ def prediction_pipeline(alphapy_specs, model):
 
     # Unpack the model specifications
 
-    run_dir = model.specs['run_dir']
-    extension = model.specs['extension']
+    run_dir = model.specs["run_dir"]
+    extension = model.specs["extension"]
     partition = Partition.test
     test_name = PSEP.join([datasets[partition], extension])
 
-    if model.specs['live_results']:
-        raise ValueError("Predict mode writes output/ranked_predict, but live_results is set: a live-results step "
-                         "that reads the newest output/ranked_test* would publish training's test predictions. Turn "
-                         "live_results off for predict mode and publish output/ranked_predict.")
+    if model.specs["live_results"]:
+        raise ValueError(
+            "Predict mode writes output/ranked_predict, but live_results is set: a live-results step "
+            "that reads the newest output/ranked_test* would publish training's test predictions. Turn "
+            "live_results off for predict mode and publish output/ranked_predict."
+        )
 
     # Load the trained run and the rows to score (every row, labelled or not)
 
@@ -495,39 +530,50 @@ def prediction_pipeline(alphapy_specs, model):
     X_predict, y_predict = get_data(model, partition, keep_unlabeled=True)
     if X_predict.is_empty():
         raise ValueError(f"Predict mode found no rows in data/{test_name}")
-    if not os.path.exists(SSEP.join([model.specs['directory'], 'data', test_name])):
+    if not os.path.exists(SSEP.join([model.specs["directory"], "data", test_name])):
         missing = [c for c in run.pipeline.raw_schema if c not in X_predict.columns]
         if missing:
-            raise ValueError(f"The project has no data/{test_name}, and the run's input/{test_name} is training's copy "
-                             f"after transforms and drops (it lacks {missing}). Put the raw rows to score in "
-                             f"data/{test_name}.")
+            raise ValueError(
+                f"The project has no data/{test_name}, and the run's input/{test_name} is training's copy "
+                f"after transforms and drops (it lacks {missing}). Put the raw rows to score in "
+                f"data/{test_name}."
+            )
     logger.info("Number of Prediction Rows    : %d", X_predict.shape[0])
     logger.info("Number of Prediction Columns : %d", X_predict.shape[1])
 
     # Score every algorithm and the blend
 
     logger.info("Making Predictions")
-    preds, probas = run.predict_with_probabilities(X_predict, history=run.history_from_training(X_predict))
+    preds, probas = run.predict_with_probabilities(
+        X_predict, history=run.history_from_training(X_predict)
+    )
 
     # Write the ranked predictions in training's format
 
-    best = run.manifest['best_algorithm']   # always one of the algorithms: the blend is never chosen as best
-    tags = {'BEST': best, 'BLEND': BLEND, **{algo: algo for algo in run.algorithms}}
+    best = run.manifest[
+        "best_algorithm"
+    ]  # always one of the algorithms: the blend is never chosen as best
+    tags = {"BEST": best, "BLEND": BLEND, **{algo: algo for algo in run.algorithms}}
     tags = {tag: column for tag, column in tags.items() if column in preds.columns}
     model.algolist = run.algorithms
     model.best_algo = best
     model.df_X_test = X_predict
     model.df_y_test = y_predict
     model.test_labels = not y_predict.is_empty()
-    model.preds = {(tag, partition): preds[column].to_numpy() for tag, column in tags.items()}
+    model.preds = {
+        (tag, partition): preds[column].to_numpy() for tag, column in tags.items()
+    }
     if probas is not None:
-        model.probas = {(tag, partition): probas[column].to_numpy() for tag, column in tags.items()}
-    return save_predictions(model, partition, output_file='ranked_predict')
+        model.probas = {
+            (tag, partition): probas[column].to_numpy() for tag, column in tags.items()
+        }
+    return save_predictions(model, partition, output_file="ranked_predict")
 
 
 #
 # Function main_pipeline
 #
+
 
 def main_pipeline(alphapy_specs, model):
     r"""AlphaPy Main Pipeline
@@ -544,12 +590,12 @@ def main_pipeline(alphapy_specs, model):
 
     """
 
-    logger.info('*'*80)
+    logger.info("*" * 80)
     logger.info("AlphaPy Model Pipeline")
-    logger.info('*'*80)
+    logger.info("*" * 80)
 
     # Extract any model specifications
-    predict_mode = model.specs['predict_mode']
+    predict_mode = model.specs["predict_mode"]
 
     # Prediction Only or Calibration
 
@@ -565,6 +611,35 @@ def main_pipeline(alphapy_specs, model):
 #
 # Function main
 #
+
+
+def _create_run(model_specs):
+    # create the directory infrastructure if necessary
+    output_dirs = ["config", "data", "runs"]
+    for od in output_dirs:
+        output_dir = SSEP.join([model_specs["directory"], od])
+        if not os.path.exists(output_dir):
+            logger.info("Creating directory %s", output_dir)
+            os.makedirs(output_dir)
+    # create the run directory
+    dt_stamp = datetime_stamp()
+    run_dir_name = USEP.join(["run", dt_stamp])
+    run_dir = SSEP.join([model_specs["directory"], "runs", run_dir_name])
+    os.makedirs(run_dir)
+    # create the subdirectories of the runs directory
+    sub_dirs = ["config", "input", "model", "output", "plots"]
+    for sd in sub_dirs:
+        output_dir = SSEP.join([run_dir, sd])
+        if not os.path.exists(output_dir):
+            logger.info("Creating directory %s", output_dir)
+            os.makedirs(output_dir)
+    # copy the model file to the config directory
+    filename = "model.yml"
+    src_file = SSEP.join([model_specs["directory"], "config", filename])
+    dst_file = SSEP.join([run_dir, "config", filename])
+    shutil.copyfile(src_file, dst_file)
+    return run_dir
+
 
 def main(args=None):
     r"""AlphaPy Main Program
@@ -586,13 +661,26 @@ def main(args=None):
 
     # Fixing mutually exclusive group setup
     mode_group = parser.add_mutually_exclusive_group(required=False)
-    mode_group.add_argument('--predict', dest='predict_mode', action='store_true', help="Enable predict mode")
-    mode_group.add_argument('--train', dest='predict_mode', action='store_false', help="Enable train mode (default)")
+    mode_group.add_argument(
+        "--predict",
+        dest="predict_mode",
+        action="store_true",
+        help="Enable predict mode",
+    )
+    mode_group.add_argument(
+        "--train",
+        dest="predict_mode",
+        action="store_false",
+        help="Enable train mode (default)",
+    )
     parser.set_defaults(predict_mode=False)
 
-    parser.add_argument('--rundir', dest='run_dir',
-                        help="Run directory is in the format: run_YYYYMMDD_hhmmss",
-                        required=False)
+    parser.add_argument(
+        "--rundir",
+        dest="run_dir",
+        help="Run directory is in the format: run_YYYYMMDD_hhmmss",
+        required=False,
+    )
     args = parser.parse_args()
 
     # Logging Configuration
@@ -600,15 +688,22 @@ def main(args=None):
     # Set log level based on debug flag
     log_level = logging.DEBUG if args.debug else logging.INFO
 
-    logging.basicConfig(filename="alphapy.log", filemode='a', level=log_level,
-                        format="[%(asctime)s] %(levelname)s\t%(message)s",
-                        datefmt='%Y/%m/%d %H:%M:%S')
+    logging.basicConfig(
+        filename="alphapy.log",
+        filemode="a",
+        level=log_level,
+        format="[%(asctime)s] %(levelname)s\t%(message)s",
+        datefmt="%Y/%m/%d %H:%M:%S",
+    )
 
     # Configure console handler to output to stdout
     console_handler = logging.StreamHandler()
     console_handler.setLevel(log_level)  # Adjust console log level based on argument
-    console_handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s\t%(message)s",
-                                                datefmt='%Y/%m/%d %H:%M:%S'))
+    console_handler.setFormatter(
+        logging.Formatter(
+            "[%(asctime)s] %(levelname)s\t%(message)s", datefmt="%Y/%m/%d %H:%M:%S"
+        )
+    )
 
     # Add the handler to the root logger
     logging.getLogger().addHandler(console_handler)
@@ -626,13 +721,13 @@ def main(args=None):
 
     # Start the pipeline
 
-    logger.info('*'*80)
+    logger.info("*" * 80)
     logger.info("AlphaPy Start")
-    logger.info('*'*80)
+    logger.info("*" * 80)
 
     # Read AlphaPy root directory
 
-    alphapy_root = os.environ.get('ALPHAPY_ROOT')
+    alphapy_root = os.environ.get("ALPHAPY_ROOT")
     if not alphapy_root:
         root_error_string = "ALPHAPY_ROOT environment variable must be set"
         logger.info(root_error_string)
@@ -644,48 +739,26 @@ def main(args=None):
     # Read the model configuration file
 
     _, model_specs = get_model_config()
-    model_specs['predict_mode'] = args.predict_mode
+    model_specs["predict_mode"] = args.predict_mode
 
     # If not in prediction mode, then create the training infrastructure.
 
-    if not model_specs['predict_mode']:
-        # create the directory infrastructure if necessary
-        output_dirs = ['config', 'data', 'runs']
-        for od in output_dirs:
-            output_dir = SSEP.join([model_specs['directory'], od])
-            if not os.path.exists(output_dir):
-                logger.info("Creating directory %s", output_dir)
-                os.makedirs(output_dir)
-        # create the run directory
-        dt_stamp = datetime_stamp()
-        run_dir_name = USEP.join(['run', dt_stamp])
-        run_dir = SSEP.join([model_specs['directory'], 'runs', run_dir_name])
-        os.makedirs(run_dir)
-        model_specs['run_dir'] = run_dir
-        # create the subdirectories of the runs directory
-        sub_dirs = ['config', 'input', 'model', 'output', 'plots']
-        for sd in sub_dirs:
-            output_dir = SSEP.join([run_dir, sd])
-            if not os.path.exists(output_dir):
-                logger.info("Creating directory %s", output_dir)
-                os.makedirs(output_dir)
-        # copy the model file to the config directory
-        filename = 'model.yml'
-        src_file = SSEP.join([model_specs['directory'], 'config', filename])
-        dst_file = SSEP.join([run_dir, 'config', filename])
-        shutil.copyfile(src_file, dst_file)
+    if not model_specs["predict_mode"]:
+        run_dir = _create_run(model_specs)
     else:
         run_dir = args.run_dir if args.run_dir else None
         if not run_dir:
             # get latest directory
-            search_dir = SSEP.join([model_specs['directory'], 'runs'])
-            run_dir = most_recent_file(search_dir, 'run_*')
+            search_dir = SSEP.join([model_specs["directory"], "runs"])
+            run_dir = most_recent_file(search_dir, "run_*")
         elif not os.path.isdir(run_dir):
             # a run name such as run_YYYYMMDD_hhmmss, under the project's runs directory
-            run_dir = SSEP.join([model_specs['directory'], 'runs', run_dir])
+            run_dir = SSEP.join([model_specs["directory"], "runs", run_dir])
             if not os.path.isdir(run_dir):
-                raise FileNotFoundError(f"No run directory {args.run_dir!r}: neither a path nor a run under {model_specs['directory']}/runs")
-    model_specs['run_dir'] = run_dir
+                raise FileNotFoundError(
+                    f"No run directory {args.run_dir!r}: neither a path nor a run under {model_specs['directory']}/runs"
+                )
+    model_specs["run_dir"] = run_dir
 
     # Create a model from the arguments
 
@@ -699,9 +772,9 @@ def main(args=None):
 
     # Complete the pipeline
 
-    logger.info('*'*80)
+    logger.info("*" * 80)
     logger.info("AlphaPy End")
-    logger.info('*'*80)
+    logger.info("*" * 80)
 
 
 #

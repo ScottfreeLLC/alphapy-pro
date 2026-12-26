@@ -26,12 +26,11 @@
 # Imports
 #
 
-from alphapy.globals import PSEP, SSEP, USEP
-
 import logging
-import pandas as pd
+
 import polars as pl
 
+from alphapy.globals import PSEP, SSEP, USEP
 
 #
 # Initialize logger
@@ -43,6 +42,7 @@ logger = logging.getLogger(__name__)
 #
 # Function frame_name
 #
+
 
 def frame_name(name, space):
     r"""Get the frame name for the given name and space.
@@ -72,6 +72,7 @@ def frame_name(name, space):
 #
 # Class Frame
 #
+
 
 class Frame(object):
     """Create a new Frame that points to a dataframe in memory. All
@@ -104,15 +105,12 @@ class Frame(object):
 
     # __init__
 
-    def __init__(self,
-                 name,
-                 space,
-                 df):
+    def __init__(self, name, space, df):
         # Accept both polars and pandas DataFrames
         df_class = df.__class__.__name__
-        if df_class == 'DataFrame':
+        if df_class == "DataFrame":
             fn = frame_name(name, space)
-            if not fn in Frame.frames:
+            if fn not in Frame.frames:
                 self.name = name
                 self.space = space
                 self.df = df
@@ -132,6 +130,7 @@ class Frame(object):
 #
 # Function read_frame
 #
+
 
 def read_frame(directory, filename, extension, separator, index_col=False, dtype=None):
     r"""Read a delimiter-separated file into a Polars DataFrame.
@@ -166,25 +165,24 @@ def read_frame(directory, filename, extension, separator, index_col=False, dtype
         schema_overrides = None
         if dtype:
             type_map = {
-                'int': pl.Int64,
-                'int64': pl.Int64,
-                'int32': pl.Int32,
-                'float': pl.Float64,
-                'float64': pl.Float64,
-                'str': pl.Utf8,
-                'string': pl.Utf8,
-                'bool': pl.Boolean,
+                "int": pl.Int64,
+                "int64": pl.Int64,
+                "int32": pl.Int32,
+                "float": pl.Float64,
+                "float64": pl.Float64,
+                "str": pl.Utf8,
+                "string": pl.Utf8,
+                "bool": pl.Boolean,
             }
             schema_overrides = {
-                k: type_map.get(str(v).lower(), pl.Utf8)
-                for k, v in dtype.items()
+                k: type_map.get(str(v).lower(), pl.Utf8) for k, v in dtype.items()
             }
 
         df = pl.read_csv(
             file_spec,
             separator=separator,
             schema_overrides=schema_overrides,
-            infer_schema_length=None,   # the whole file: a column empty in its first rows is still typed by its values
+            infer_schema_length=None,  # the whole file: a column empty in its first rows is still typed by its values
         )
     except Exception as e:
         df = pl.DataFrame()
@@ -196,8 +194,25 @@ def read_frame(directory, filename, extension, separator, index_col=False, dtype
 # Function write_frame
 #
 
-def write_frame(df, directory, filename, extension, separator, tag='',
-                index=False, index_label=None, columns=None):
+
+def _write_pandas_csv(df, file_all, columns, separator, index, index_label):
+    pdf = df.to_pandas() if hasattr(df, "to_pandas") else df
+    if columns:
+        pdf = pdf[columns]
+    pdf.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+
+
+def write_frame(
+    df,
+    directory,
+    filename,
+    extension,
+    separator,
+    tag="",
+    index=False,
+    index_label=None,
+    columns=None,
+):
     r"""Write a dataframe into a delimiter-separated file.
 
     Parameters
@@ -227,46 +242,25 @@ def write_frame(df, directory, filename, extension, separator, tag='',
 
     """
 
-    if tag != '':
+    if tag != "":
         filename = USEP.join([filename, tag])
     file_only = PSEP.join([filename, extension])
     file_all = SSEP.join([directory, file_only])
 
     logger.info("Writing data frame to %s", file_all)
     try:
-        # Handle both pandas and Polars DataFrames
-        if isinstance(df, pd.DataFrame):
-            # Select columns if specified
+        if isinstance(df, pl.DataFrame) and pl.Object not in df.dtypes:
             if columns:
-                df = df[columns]
-            df.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+                df = df.select(columns)
+            df.write_csv(file_all, separator=separator)
         else:
-            # Polars DataFrame - check for Object columns first
-            import polars as pl
-            has_object_cols = any(df[col].dtype == pl.Object for col in df.columns)
-
-            if has_object_cols:
-                # Convert to pandas for reliable CSV writing with Object columns
-                pdf = df.to_pandas()
-                if columns:
-                    pdf = pdf[columns]
-                pdf.to_csv(file_all, sep=separator, index=index, index_label=index_label)
-            else:
-                # Pure Polars write
-                if columns:
-                    df = df.select(columns)
-                df.write_csv(file_all, separator=separator)
+            # Pandas can serialize Polars Object columns.
+            _write_pandas_csv(df, file_all, columns, separator, index, index_label)
     except Exception as e:
         logger.warning("Primary write failed for %s: %s, trying fallback", file_all, e)
         # Fallback: convert to pandas and write
         try:
-            if hasattr(df, 'to_pandas'):
-                pdf = df.to_pandas()
-            else:
-                pdf = df
-            if columns:
-                pdf = pdf[columns]
-            pdf.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+            _write_pandas_csv(df, file_all, columns, separator, index, index_label)
         except Exception as e2:
             logger.error("Failed to write data frame to %s: %s", file_all, e2)
 
@@ -274,6 +268,7 @@ def write_frame(df, directory, filename, extension, separator, tag='',
 #
 # Function load_frames
 #
+
 
 def load_frames(group, directory, extension, separator, splits=False):
     r"""Read a group of dataframes into memory.
@@ -341,6 +336,7 @@ def load_frames(group, directory, extension, separator, splits=False):
 # Function dump_frames
 #
 
+
 def dump_frames(group, directory, extension, separator):
     r"""Save a group of data frames to disk.
 
@@ -377,7 +373,10 @@ def dump_frames(group, directory, extension, separator):
 # Function sequence_frame
 #
 
-def sequence_frame(df, target, date_id, forecast_period=1, n_lags=1, leaders=[], group_id=None):
+
+def sequence_frame(
+    df, target, date_id, forecast_period=1, n_lags=1, leaders=[], group_id=None
+):
     """
     Create sequences of lagging and leading values, with lagging applied within groups.
 
@@ -421,9 +420,7 @@ def sequence_frame(df, target, date_id, forecast_period=1, n_lags=1, leaders=[],
                     pl.col(col).shift(i).over(group_id).alias(f"{col}[-{i}]")
                 )
             else:
-                lag_exprs.append(
-                    pl.col(col).shift(i).alias(f"{col}[-{i}]")
-                )
+                lag_exprs.append(pl.col(col).shift(i).alias(f"{col}[-{i}]"))
 
     # Build target shift expression
     target_expr = pl.col(target).shift(1 - forecast_period).alias(target)

@@ -41,32 +41,24 @@
 #
 
 
-#
-# Suppress Warnings
-#
-
-import warnings
-import pandas as pd
-warnings.simplefilter(action='ignore', category=DeprecationWarning)
-warnings.simplefilter(action='ignore', category=FutureWarning)
-warnings.simplefilter(action='ignore', category=pd.errors.PerformanceWarning)
-
-#
-# Imports
-#
-
 import builtins
-from collections import OrderedDict
-from importlib import import_module
 import logging
 import re
 import sys
+import warnings
+from collections import OrderedDict
+from functools import lru_cache
+from importlib import import_module
 
-# AlphaPy Imports
+import pandas as pd
 
 from alphapy.alias import get_alias
 from alphapy.globals import LOFF, ROFF, USEP
 from alphapy.utilities import valid_name
+
+warnings.simplefilter(action="ignore", category=DeprecationWarning)
+warnings.simplefilter(action="ignore", category=FutureWarning)
+warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
 
 #
@@ -80,7 +72,8 @@ logger = logging.getLogger(__name__)
 # Class Variable
 #
 
-class Variable():
+
+class Variable:
     """Create a new variable as a key-value pair. All variables are stored
     in ``Variable.variables``. Duplicate keys or values are not allowed,
     unless the ``replace`` parameter is ``True``.
@@ -113,17 +106,18 @@ class Variable():
 
     # function __new__
 
-    def __new__(cls,
-                name,
-                expr,
-                replace = False):
+    def __new__(cls, name, expr, replace=False):
         # code
         efound = expr in [Variable.variables[key].expr for key in Variable.variables]
         if efound:
-            key = [key for key in Variable.variables if expr in Variable.variables[key].expr]
+            key = [
+                key
+                for key in Variable.variables
+                if expr in Variable.variables[key].expr
+            ]
             logger.info("Expression '%s' already exists for key %s", expr, key)
             return
-        if replace or not name in Variable.variables:
+        if replace or name not in Variable.variables:
             if not valid_name(name):
                 logger.info("Invalid variable key: %s", name)
             else:
@@ -132,15 +126,13 @@ class Variable():
 
     # function __init__
 
-    def __init__(self,
-                 name,
-                 expr):
+    def __init__(self, name, expr):
         # code
         self.name = name
         self.expr = expr
         # add key with expression
         Variable.variables[name] = self
-       
+
     # function __str__
 
     def __str__(self):
@@ -150,6 +142,7 @@ class Variable():
 #
 # Function vparse
 #
+
 
 def vparse(vname):
     r"""Parse a variable name into its respective components.
@@ -166,7 +159,7 @@ def vparse(vname):
     root : str
         The base variable name without the parameters.
     valias : str
-        Expanded name with alias substitution. 
+        Expanded name with alias substitution.
     plist : list
         The parameter list.
     lag : int
@@ -210,9 +203,9 @@ def vparse(vname):
     lag = 0
     if len(lsplit) > 1:
         # lag is present
-        slag = lsplit[1].replace(ROFF, '')
+        slag = lsplit[1].replace(ROFF, "")
         if len(slag) > 0:
-            lpat = r'(^-?[0-9]+$)'
+            lpat = r"(^-?[0-9]+$)"
             lre = re.compile(lpat)
             if lre.match(slag):
                 lag = int(slag)
@@ -230,6 +223,7 @@ def vparse(vname):
 #
 # Function allvars
 #
+
 
 def allvars(expr, match_fractal=True, match_lag=True):
     r"""Get the list of valid names in the expression.
@@ -252,15 +246,15 @@ def allvars(expr, match_fractal=True, match_lag=True):
     vlist = []
     logger.debug("Expression: %s", expr)
     if match_fractal and match_lag:
-        pat = r'(\^)?([A-Za-z]{1}\w+)(\[\d+\])?'
+        pat = r"(\^)?([A-Za-z]{1}\w+)(\[\d+\])?"
     elif match_fractal:
-        pat = r'[\^]?[A-Za-z]{1}\w+'
+        pat = r"[\^]?[A-Za-z]{1}\w+"
     elif match_lag:
-        pat = r'[A-Za-z]{1}\w+(\[\d+\])?'
+        pat = r"[A-Za-z]{1}\w+(\[\d+\])?"
     else:
-        pat = r'[A-Za-z]{1}\w+'
+        pat = r"[A-Za-z]{1}\w+"
     vgroups = re.findall(pat, expr)
-    vlist = [''.join(vgroup) for vgroup in vgroups]
+    vlist = ["".join(vgroup) for vgroup in vgroups]
     logger.debug("Variable Names: %s", vlist)
     return vlist
 
@@ -269,8 +263,9 @@ def allvars(expr, match_fractal=True, match_lag=True):
 # Function vtree
 #
 
+
 def vtree(vname):
-    r"""Get all of the antecedent variables. 
+    r"""Get all of the antecedent variables.
 
     Before applying a variable to a dataframe, we have to recursively
     get all of the child variables, beginning with the starting variable's
@@ -295,6 +290,7 @@ def vtree(vname):
 
     """
     allv = []
+
     def vwalk(allv, vname):
         vxlag, root, _, plist, lag = vparse(vname)
         if root in Variable.variables:
@@ -311,6 +307,7 @@ def vtree(vname):
         if lag > 0:
             allv.append(vname)
         return allv
+
     allv = vwalk(allv, vname)
     all_variables = list(OrderedDict.fromkeys(allv))
     return all_variables
@@ -320,6 +317,7 @@ def vtree(vname):
 # Function vsub
 #
 
+
 def vsub(v, expr):
     r"""Substitute the variable parameters into the expression.
 
@@ -327,7 +325,7 @@ def vsub(v, expr):
     applying features to a dataframe. It is a mechanism for
     the user to override the default values in any given
     expression when defining a feature, instead of having
-    to programmatically call a function with new values.  
+    to programmatically call a function with new values.
 
     Parameters
     ----------
@@ -344,7 +342,7 @@ def vsub(v, expr):
     """
 
     # numbers pattern
-    npat = r'[-+]?[0-9]*\.?[0-9]+'
+    npat = r"[-+]?[0-9]*\.?[0-9]+"
     nreg = re.compile(npat)
     # find all number locations in variable name
     viter = nreg.finditer(v)
@@ -367,20 +365,21 @@ def vsub(v, expr):
     newexpr = str()
     for i, enloc in enumerate(enlocs):
         if i < len(vlocs):
-            newexpr += expr[enloc[0]:enloc[1]] + v[vlocs[i][0]:vlocs[i][1]]
+            newexpr += expr[enloc[0] : enloc[1]] + v[vlocs[i][0] : vlocs[i][1]]
         else:
-            newexpr += expr[enloc[0]:enloc[1]] + expr[elocs[i][0]:elocs[i][1]]
+            newexpr += expr[enloc[0] : enloc[1]] + expr[elocs[i][0] : elocs[i][1]]
     if elocs:
-        estart = elocs[len(elocs)-1][1]
+        estart = elocs[len(elocs) - 1][1]
     else:
         estart = 0
     newexpr += expr[estart:elen]
     return newexpr
 
-    
+
 #
 # Function vexpr
 #
+
 
 def vexpr(f, v):
     r"""Get the expanded expression for a variable.
@@ -409,8 +408,10 @@ def vexpr(f, v):
         logger.debug("Found variable root %s: ", root)
         expr = Variable.variables[root].expr
         expr_sub = vsub(vxlag, expr)
-        expr_split = re.split(r'(\W)', expr_sub)
-        expr_new = ''.join([''.join(['`', e, '`']) if e in f.columns else e for e in expr_split])
+        expr_split = re.split(r"(\W)", expr_sub)
+        expr_new = "".join(
+            ["".join(["`", e, "`"]) if e in f.columns else e for e in expr_split]
+        )
         logger.debug("Expression: %s", expr_new)
     else:
         expr_new = None
@@ -418,10 +419,20 @@ def vexpr(f, v):
     # output expanded expression for evaluation
     return expr_new
 
-    
+
 #
 # Function vfunc
 #
+
+
+def _parse_parameter(param):
+    for convert in (int, float):
+        try:
+            return convert(param)
+        except (ValueError, TypeError):
+            continue
+    return param
+
 
 def vfunc(f, v, vfuncs):
     r"""Find a function for defining a variable.
@@ -450,17 +461,7 @@ def vfunc(f, v, vfuncs):
     """
 
     _, root, _, plist, _ = vparse(v)
-    # Convert the parameter list and prepend the data frame
-    newlist = []
-    for param in plist:
-        try:
-            newlist.append(int(param))
-        except:
-            try:
-                newlist.append(float(param))
-            except:
-                newlist.append(param)
-    newlist.insert(0, f)
+    newlist = [f, *(_parse_parameter(param) for param in plist)]
     # Find the module and function
     module = None
     func_name = root
@@ -476,7 +477,7 @@ def vfunc(f, v, vfuncs):
         ext_module = import_module(module)
         func = getattr(ext_module, func_name)
     else:
-        modname = globals()['__name__']
+        modname = globals()["__name__"]
         module = sys.modules[modname]
         if func_name in dir(module):
             func = getattr(module, func_name)
@@ -491,6 +492,7 @@ def vfunc(f, v, vfuncs):
 #
 # Function vexec
 #
+
 
 def vexec(f, v, vfuncs=None):
     r"""Add a variable to the given dataframe.
@@ -532,7 +534,14 @@ def vexec(f, v, vfuncs=None):
         if veval:
             try:
                 f[vxlag] = f.eval(veval)
-            except:
+            except (
+                ValueError,
+                TypeError,
+                NameError,
+                SyntaxError,
+                ArithmeticError,
+                KeyError,
+            ):
                 logger.info("Variable %s: %s could not be evaluated", vxlag, veval)
         else:
             # Must be a function call
@@ -553,7 +562,6 @@ def vexec(f, v, vfuncs=None):
 # Function cached_vtree
 #
 
-from functools import lru_cache
 
 @lru_cache(maxsize=256)
 def cached_vtree(feature):
@@ -576,6 +584,7 @@ def cached_vtree(feature):
 #
 # Function build_feature_order
 #
+
 
 def build_feature_order(features):
     r"""Build topologically sorted list of all variables needed.
@@ -608,6 +617,7 @@ def build_feature_order(features):
 #
 # Function vapply_fast
 #
+
 
 def vapply_fast(symbols, frames, features, vfuncs=None, max_workers=8):
     r"""Apply variables to multiple dataframes with parallelization.
@@ -658,10 +668,7 @@ def vapply_fast(symbols, frames, features, vfuncs=None, max_workers=8):
     n_workers = min(len(symbols), max_workers)
 
     with ThreadPoolExecutor(max_workers=n_workers) as executor:
-        futures = {
-            executor.submit(process_symbol, sym): sym
-            for sym in symbols
-        }
+        futures = {executor.submit(process_symbol, sym): sym for sym in symbols}
         for future in as_completed(futures):
             sym = futures[future]
             try:

@@ -22,33 +22,33 @@ echo ""
 cleanup_project_runs() {
     local project_name=$1
     local project_path=$2
-    
+
     if [ ! -d "$project_path/runs" ]; then
         echo -e "${YELLOW}No runs directory found in $project_name project${NC}"
         return
     fi
-    
+
     cd "$project_path/runs" || return
-    
+
     # Check if there are any run directories
     run_count=$(find . -maxdepth 1 -name "run_*" -type d | wc -l)
-    
+
     if [ "$run_count" -eq 0 ]; then
         echo -e "${YELLOW}No run directories found in $project_name project${NC}"
         return
     fi
-    
+
     # Get the most recent run directory
     latest_run=$(ls -d run_* 2>/dev/null | sort -r | head -n 1)
-    
+
     if [ -z "$latest_run" ]; then
         echo -e "${YELLOW}No runs to clean in $project_name project${NC}"
         return
     fi
-    
+
     echo -e "${GREEN}Processing $project_name project:${NC}"
     echo "  Keeping most recent run: $latest_run"
-    
+
     # Count directories to be deleted
     delete_count=0
     for dir in run_*; do
@@ -56,12 +56,12 @@ cleanup_project_runs() {
             ((delete_count++))
         fi
     done
-    
+
     if [ "$delete_count" -eq 0 ]; then
         echo "  No old runs to delete"
     else
         echo "  Found $delete_count old run(s) to delete"
-        
+
         # Delete old runs
         for dir in run_*; do
             if [ "$dir" != "$latest_run" ]; then
@@ -70,7 +70,7 @@ cleanup_project_runs() {
             fi
         done
     fi
-    
+
     echo ""
 }
 

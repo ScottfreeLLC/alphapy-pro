@@ -53,7 +53,10 @@ logger = logging.getLogger(__name__)
 class _MiniRocket:
     def __init__(self, n_kernels=10000, random_state=0, n_jobs=1):
         from aeon.transformations.collection.convolution_based import MiniRocket
-        self.model = MiniRocket(n_kernels=n_kernels, random_state=random_state, n_jobs=n_jobs)
+
+        self.model = MiniRocket(
+            n_kernels=n_kernels, random_state=random_state, n_jobs=n_jobs
+        )
 
     def fit(self, windows, y):
         self.model.fit(windows)
@@ -64,79 +67,142 @@ class _MiniRocket:
 
 
 class _Tsfresh:
-    def __init__(self, fc_parameters="minimal", fdr_level=0.05, n_jobs=1, random_state=0):
-        self.fc_parameters, self.fdr_level, self.n_jobs = fc_parameters, fdr_level, n_jobs
+    def __init__(
+        self, fc_parameters="minimal", fdr_level=0.05, n_jobs=1, random_state=0
+    ):
+        self.fc_parameters, self.fdr_level, self.n_jobs = (
+            fc_parameters,
+            fdr_level,
+            n_jobs,
+        )
 
     def _extract(self, windows):
         import pandas as pd
         from tsfresh import extract_features
-        from tsfresh.feature_extraction import ComprehensiveFCParameters, EfficientFCParameters, MinimalFCParameters
+        from tsfresh.feature_extraction import (
+            ComprehensiveFCParameters,
+            EfficientFCParameters,
+            MinimalFCParameters,
+        )
 
-        params = {"minimal": MinimalFCParameters, "efficient": EfficientFCParameters,
-                  "comprehensive": ComprehensiveFCParameters}[self.fc_parameters]()
+        params = {
+            "minimal": MinimalFCParameters,
+            "efficient": EfficientFCParameters,
+            "comprehensive": ComprehensiveFCParameters,
+        }[self.fc_parameters]()
         n, c, w = windows.shape
-        long = pd.DataFrame({"id": np.repeat(np.arange(n), w), "time": np.tile(np.arange(w), n),
-                             **{f"c{k}": windows[:, k, :].ravel() for k in range(c)}})
-        features = extract_features(long, column_id="id", column_sort="time", default_fc_parameters=params,
-                                    n_jobs=self.n_jobs, disable_progressbar=True)
+        long = pd.DataFrame(
+            {
+                "id": np.repeat(np.arange(n), w),
+                "time": np.tile(np.arange(w), n),
+                **{f"c{k}": windows[:, k, :].ravel() for k in range(c)},
+            }
+        )
+        features = extract_features(
+            long,
+            column_id="id",
+            column_sort="time",
+            default_fc_parameters=params,
+            n_jobs=self.n_jobs,
+            disable_progressbar=True,
+        )
         return features.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
     def fit_transform(self, windows, y):
         from tsfresh import select_features
 
-        features = self._extract(windows)                  # extracted once; the selection reuses it
-        selected = select_features(features, np.asarray(y), fdr_level=self.fdr_level, n_jobs=self.n_jobs)
+        features = self._extract(windows)  # extracted once; the selection reuses it
+        selected = select_features(
+            features, np.asarray(y), fdr_level=self.fdr_level, n_jobs=self.n_jobs
+        )
         self.columns_ = list(selected.columns) or list(features.columns[:1])
         return features[self.columns_].to_numpy(dtype=np.float32)
 
     def transform(self, windows):
-        return self._extract(windows).reindex(columns=self.columns_, fill_value=0.0).to_numpy(dtype=np.float32)
+        return (
+            self._extract(windows)
+            .reindex(columns=self.columns_, fill_value=0.0)
+            .to_numpy(dtype=np.float32)
+        )
 
 
 class _Symbolic:
-    def __init__(self, n_components=10, generations=20, population_size=1000, random_state=0, n_jobs=1, **kwargs):
+    def __init__(
+        self,
+        n_components=10,
+        generations=20,
+        population_size=1000,
+        random_state=0,
+        n_jobs=1,
+        **kwargs,
+    ):
         from gplearn.genetic import SymbolicTransformer
-        self.model = SymbolicTransformer(n_components=n_components, generations=generations,
-                                         population_size=population_size, hall_of_fame=min(100, population_size),
-                                         random_state=random_state, n_jobs=n_jobs, **kwargs)
+
+        self.model = SymbolicTransformer(
+            n_components=n_components,
+            generations=generations,
+            population_size=population_size,
+            hall_of_fame=min(100, population_size),
+            random_state=random_state,
+            n_jobs=n_jobs,
+            **kwargs,
+        )
 
     def fit(self, windows, y):
         self.model.fit(windows.reshape(len(windows), -1), np.asarray(y, dtype=float))
         return self
 
     def transform(self, windows):
-        return np.asarray(self.model.transform(windows.reshape(len(windows), -1)), dtype=np.float32)
+        return np.asarray(
+            self.model.transform(windows.reshape(len(windows), -1)), dtype=np.float32
+        )
 
 
 def _ts2vec(**params):
     from alphapy.ts2vec import TS2VecLearner
+
     return TS2VecLearner(**params)
 
 
 def _kronos(**params):
     from alphapy.kronos_features import KronosLearner
+
     return KronosLearner(**params)
 
 
 def _formula(**params):
     from alphapy.formula_search import FormulaSearchLearner
+
     return FormulaSearchLearner(**params)
 
 
 # Learners that need the window's channel names receive ``channels``; the others do not take it.
-LEARNERS = {"minirocket": _MiniRocket, "tsfresh": _Tsfresh, "symbolic": _Symbolic, "ts2vec": _ts2vec,
-            "kronos": _kronos, "formula": _formula}
+LEARNERS = {
+    "minirocket": _MiniRocket,
+    "tsfresh": _Tsfresh,
+    "symbolic": _Symbolic,
+    "ts2vec": _ts2vec,
+    "kronos": _kronos,
+    "formula": _formula,
+}
 TAKES_CHANNELS = {"kronos", "formula"}
 
 
 def _classifier(name, params, random_state):
     if name == "logistic":
-        return make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, random_state=random_state,
-                                                                  **(params or {})))
+        return make_pipeline(
+            StandardScaler(),
+            LogisticRegression(
+                max_iter=2000, random_state=random_state, **(params or {})
+            ),
+        )
     if name == "lgbm":
         import lightgbm as lgb
+
         # One thread: a multithreaded LightGBM segfaults in a process where torch was loaded first.
-        return lgb.LGBMClassifier(random_state=random_state, verbose=-1, n_jobs=1, **(params or {}))
+        return lgb.LGBMClassifier(
+            random_state=random_state, verbose=-1, n_jobs=1, **(params or {})
+        )
     raise ValueError(f"Unknown classifier {name}")
 
 
@@ -149,8 +215,20 @@ class LearnedFeatureClassifier(ClassifierMixin, BaseEstimator):
     tsfresh rejects it).
     """
 
-    def __init__(self, learner="minirocket", n_channels=6, window=20, classifier="logistic", learner_params=None,
-                 classifier_params=None, channels=None, chunk_rows=50000, max_gb=8.0, n_jobs=1, random_state=0):
+    def __init__(
+        self,
+        learner="minirocket",
+        n_channels=6,
+        window=20,
+        classifier="logistic",
+        learner_params=None,
+        classifier_params=None,
+        channels=None,
+        chunk_rows=50000,
+        max_gb=8.0,
+        n_jobs=1,
+        random_state=0,
+    ):
         self.learner = learner
         self.n_channels = n_channels
         self.window = window
@@ -167,17 +245,25 @@ class LearnedFeatureClassifier(ClassifierMixin, BaseEstimator):
         width = self.n_channels * self.window
         X = np.asarray(X, dtype=np.float32)
         if X.shape[1] != width:
-            raise ValueError(f"Expected the {width}-column window block, got {X.shape[1]} columns")
+            raise ValueError(
+                f"Expected the {width}-column window block, got {X.shape[1]} columns"
+            )
         return unflatten(X, self.n_channels, self.window)
 
     def _features(self, windows, first=None):
         parts = [] if first is None else [first]
         start = 0 if first is None else len(first)
         for i in range(start, len(windows), self.chunk_rows):
-            part = self.learner_.transform(windows[i:i + self.chunk_rows])
-            if not parts and part.size and len(windows) * part.shape[1] * 4 / 1e9 > self.max_gb:
-                raise MemoryError(f"{self.learner} features for {len(windows)} rows need "
-                                  f"{len(windows) * part.shape[1] * 4 / 1e9:.1f} GB, above max_gb={self.max_gb}")
+            part = self.learner_.transform(windows[i : i + self.chunk_rows])
+            if (
+                not parts
+                and part.size
+                and len(windows) * part.shape[1] * 4 / 1e9 > self.max_gb
+            ):
+                raise MemoryError(
+                    f"{self.learner} features for {len(windows)} rows need "
+                    f"{len(windows) * part.shape[1] * 4 / 1e9:.1f} GB, above max_gb={self.max_gb}"
+                )
             parts.append(part)
         return np.vstack(parts) if parts else np.zeros((0, 0), np.float32)
 
@@ -189,11 +275,15 @@ class LearnedFeatureClassifier(ClassifierMixin, BaseEstimator):
             params.setdefault("channels", tuple(self.channels))
         self.learner_ = LEARNERS[self.learner](random_state=self.random_state, **params)
         if hasattr(self.learner_, "fit_transform"):
-            features = self._features(windows, first=self.learner_.fit_transform(windows, y))
+            features = self._features(
+                windows, first=self.learner_.fit_transform(windows, y)
+            )
         else:
             self.learner_.fit(windows, y)
             features = self._features(windows)
-        self.model_ = _classifier(self.classifier, self.classifier_params, self.random_state)
+        self.model_ = _classifier(
+            self.classifier, self.classifier_params, self.random_state
+        )
         self.model_.fit(features, y)
         self.classes_ = self.model_.classes_
         return self

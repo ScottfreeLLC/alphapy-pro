@@ -87,7 +87,7 @@ body:
       placeholder: |
         # Example code showing how the feature might work
         from alphapy import NewFeature
-        
+
         result = NewFeature.do_something(data)
 
   - type: textarea

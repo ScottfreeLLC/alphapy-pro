@@ -23,12 +23,12 @@ jobs:
     if: github.event.inputs.skip-validation != 'true'
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Validate branch name
       run: |
         branch_name="${{ github.head_ref }}"
         echo "Branch name: $branch_name"
-        
+
         # Check if branch follows naming convention
         if [[ $branch_name =~ ^(feature|bugfix|hotfix)/[a-z0-9-]+ ]]; then
           echo "✅ Branch name follows convention"
@@ -44,27 +44,25 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.12"]  # Quick test on latest supported version
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v4
       with:
         python-version: ${{ matrix.python-version }}
-    
+
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y libjpeg-dev zlib1g-dev
         python -m pip install --upgrade pip
         pip install -c constraints.txt -e ".[dev,test]"
-    
-    - name: Quick lint check on new files
-      run: |
-        # Only check for critical syntax errors, don't fail on existing code issues
-        flake8 tests/ scripts/ docs/ --count --select=E9,F63,F7 --show-source --statistics --exit-zero || true
-    
+
+    - name: Lint Python code
+      run: flake8 . --count --statistics
+
     - name: Quick test
       run: |
         pytest tests/test_version.py tests/test_imports.py -v
@@ -79,9 +77,9 @@ jobs:
         script: |
           const branchName = context.payload.pull_request.head.ref;
           const prNumber = context.payload.pull_request.number;
-          
+
           let labels = [];
-          
+
           if (branchName.startsWith('feature/')) {
             labels.push('type: enhancement');
           } else if (branchName.startsWith('bugfix/')) {
@@ -89,7 +87,7 @@ jobs:
           } else if (branchName.startsWith('hotfix/')) {
             labels.push('type: bug', 'priority: high');
           }
-          
+
           if (labels.length > 0) {
             await github.rest.issues.addLabels({
               owner: context.repo.owner,
@@ -106,12 +104,12 @@ jobs:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
-    
+
     - name: Check if CHANGELOG.md was updated
       run: |
         # Check if this is a feature or bugfix that should update changelog
         branch_name="${{ github.head_ref }}"
-        
+
         if [[ $branch_name =~ ^(feature|bugfix)/ ]]; then
           if git diff --name-only origin/develop...HEAD | grep -q "CHANGELOG.md"; then
             echo "✅ CHANGELOG.md was updated"

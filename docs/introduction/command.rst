@@ -115,7 +115,7 @@ Then run::
 
     # Train once
     alphapy --train
-    
+
     # Use the model for multiple prediction sets
     alphapy --predict
 

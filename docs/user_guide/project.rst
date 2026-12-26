@@ -38,7 +38,7 @@ Creating a New Project
 
     # Copy from an example project
     cp ../kaggle/config/model.yml config/
-    
+
     # Or use a minimal template (see below)
 
 3. **Add your data files**::
@@ -56,14 +56,14 @@ Directory Details
 
 **config/**
     Contains YAML configuration files:
-    
+
     * ``model.yml`` - Model pipeline configuration (required)
     * ``algos.yml`` - Algorithm hyperparameters (optional, uses defaults)
     * Additional domain-specific configs
 
 **data/**
     Raw input data files:
-    
+
     * Training data (required)
     * Testing data (optional for prediction)
     * Any supplementary data files
@@ -71,7 +71,7 @@ Directory Details
 
 **runs/**
     Auto-generated output directories:
-    
+
     * Each run creates a timestamped subdirectory
     * Contains complete experiment artifacts
     * Preserves reproducibility
@@ -180,7 +180,7 @@ Configuration Sections
 
 **Project Section**
     Controls file I/O and submission formatting:
-    
+
     * ``directory`` - Working directory (usually '.')
     * ``file_extension`` - Input file format
     * ``submission_file`` - Competition submission template
@@ -188,7 +188,7 @@ Configuration Sections
 
 **Model Section**
     Core modeling parameters:
-    
+
     * ``algorithms`` - List of ML algorithms to train
     * ``balance_classes`` - Handle class imbalance
     * ``calibration`` - Probability calibration options
@@ -198,7 +198,7 @@ Configuration Sections
 
 **Data Section**
     Data preprocessing options:
-    
+
     * ``drop`` - Features to remove
     * ``features`` - Features to use ('*' for all)
     * ``sampling`` - Resampling for imbalanced data
@@ -207,7 +207,7 @@ Configuration Sections
 
 **Features Section**
     Feature engineering configuration:
-    
+
     * ``clustering`` - K-means cluster features
     * ``encoding`` - Categorical encoding method
     * ``interactions`` - Polynomial features
@@ -217,14 +217,14 @@ Configuration Sections
 
 **Pipeline Section**
     Execution parameters:
-    
+
     * ``number_jobs`` - Parallelization (-1 for all cores)
     * ``seed`` - Random seed for reproducibility
     * ``verbosity`` - Logging detail level
 
 **Plots Section**
     Visualization options:
-    
+
     * Enable/disable specific plot types
     * All plots saved to ``runs/*/plots/``
 

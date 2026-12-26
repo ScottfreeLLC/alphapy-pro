@@ -250,7 +250,7 @@ Examples:
 
 ### Review Timeline
 - **Features**: 2-3 business days
-- **Bug fixes**: 1-2 business days  
+- **Bug fixes**: 1-2 business days
 - **Hotfixes**: Same day (expedited)
 - **Documentation**: 1-2 business days
 
