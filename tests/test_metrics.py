@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
-from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
 
 from alphapy.estimators import single_threaded_clone
@@ -69,7 +69,7 @@ def test_ranking_uses_group_boundaries():
 
 
 def test_parallel_search_limits_only_the_cloned_estimator():
-    estimator = LogisticRegression(n_jobs=4)
+    estimator = RandomForestClassifier(n_jobs=4)
     pipeline = Pipeline([("estimator", estimator)])
     assert single_threaded_clone(pipeline).named_steps["estimator"].n_jobs == 1
     assert single_threaded_clone(estimator).n_jobs == 1
