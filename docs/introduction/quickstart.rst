@@ -70,10 +70,10 @@ Edit ``config/model.yml`` to change algorithms, features, or parameters::
     mkdir projects/my_project
     cd projects/my_project
     mkdir config data
-    
+
     # Copy a template configuration
     cp ../kaggle/config/model.yml config/
-    
+
     # Add your data to the data/ directory
     # Run alphapy
 
@@ -86,13 +86,13 @@ and inspection, while using the CLI for end-to-end runs:
 .. code-block:: python
 
     from alphapy.frame import read_frame
-    
+
     # Load your data
     train_df = read_frame('data/train.csv')
     test_df = read_frame('data/test.csv')
-    
-.. note:: AlphaPy Pro supports both command-line and notebook workflows. 
-   We recommend using the command line for production runs and notebooks 
+
+.. note:: AlphaPy Pro supports both command-line and notebook workflows.
+   We recommend using the command line for production runs and notebooks
    for exploratory analysis.
 
 Next Steps

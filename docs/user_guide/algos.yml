@@ -83,7 +83,7 @@ LSVC:
                   "dual" : False,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
+    grid       : {"C" : [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000],
                   "penalty" : ['l1', 'l2'],
                   "dual" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
@@ -97,8 +97,8 @@ LSVM:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 0.0001, 0.001, 0.01, 0.1, 1, 10, 100, 1000],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
@@ -119,8 +119,8 @@ RBF:
                   "probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 0.0001, 0.001, 0.01, 0.1, 1, 10, 100, 1000],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
@@ -162,8 +162,8 @@ SVM:
     params     : {"probability" : True,
                   "random_state" : seed,
                   "verbose" : verbosity}
-    grid       : {"C" : np.logspace(-2, 10, 13),
-                  "gamma" : np.logspace(-9, 3, 13),
+    grid       : {"C" : [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000],
+                  "gamma" : [1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-5, 0.0001, 0.001, 0.01, 0.1, 1, 10, 100, 1000],
                   "shrinking" : [True, False],
                   "tol" : [0.0005, 0.001, 0.005],
                   "decision_function_shape" : ['ovo', 'ovr']}
@@ -172,7 +172,7 @@ SVM:
 TF_DNN:
     # Google TensorFlow Deep Neural Network
     model_type : classification
-    params     : {"feature_columns" : [tf.contrib.layers.real_valued_column("", dimension=4)],
+    params     : {"feature_columns" : ['tf.contrib.layers.real_valued_column("", dimension=4)'],
                   "n_classes" : 2,
                   "hidden_units" : [20, 40, 20]}
     grid       : {}
@@ -226,7 +226,6 @@ XGBR:
                   "min_child_weight" : 1.1,
                   "subsample" : 0.9,
                   "colsample_bytree" : 0.9,
-                  "seed" : seed,
                   "nthread" : n_jobs,
                   "silent" : True}
     grid       : {}

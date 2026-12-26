@@ -31,32 +31,32 @@ Let's review all of the components in the diagram:
     frames or collecting time series data from an external feed.
     These data are transformed for input into the model pipeline.
 
-``Domain YAML``: 
+``Domain YAML``:
     AlphaPy uses configuration files written in YAML to give the
     data scientist maximum flexibility. Typically, you will have
     a standard YAML template for each domain or application.
 
-``Training Data``: 
+``Training Data``:
     The training data is an external file that is read as a
     pandas dataframe. For classification, one of the columns will
     represent the target or dependent variable.
 
-``Testing Data``:  
+``Testing Data``:
     The testing data is an external file that is read as a pandas
     dataframe. For classification, the labels may or may not be
     included.
 
-``Model Pipeline``: 
+``Model Pipeline``:
     This Python code is generic for running all classification or
     regression models. The pipeline begins with data and ends with
     a model object for new predictions.
 
-``Model YAML``: 
+``Model YAML``:
     The configuration file has specific sections for running the
     model pipeline. Every aspect of creating a model is controlled
     through this file.
 
-``Model Object``: 
+``Model Object``:
     All models are saved to disk. You can load and run your trained
     model on new data in scoring mode.
 

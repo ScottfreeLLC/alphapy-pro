@@ -107,7 +107,7 @@ The pipeline generates comprehensive performance metrics:
 
 ## Tips for Improvement
 
-1. **Feature Engineering**: 
+1. **Feature Engineering**:
    - Extract titles from passenger names (Mr., Mrs., Miss., etc.)
    - Create family size features from SibSp and Parch
    - Bin continuous variables like Age and Fare

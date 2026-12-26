@@ -45,7 +45,7 @@ Platform-Specific Notes
 **macOS (Apple Silicon)**
     If you're on an M1/M2 Mac, some packages may require special handling.
     LightGBM and XGBoost should install correctly with recent versions.
-    
+
 **Windows**
     The pinned Pillow source build requires a C compiler and the JPEG and
     zlib development libraries.

@@ -7,7 +7,7 @@ Brief description of the changes in this PR.
 Please check the type of change your PR introduces:
 
 - [ ] 🐛 **Bug fix** (non-breaking change which fixes an issue)
-- [ ] ✨ **New feature** (non-breaking change which adds functionality)  
+- [ ] ✨ **New feature** (non-breaking change which adds functionality)
 - [ ] 💥 **Breaking change** (fix or feature that would cause existing functionality to not work as expected)
 - [ ] 📚 **Documentation update** (changes to documentation only)
 - [ ] 🔨 **Refactoring** (code changes that neither fix a bug nor add a feature)
@@ -29,7 +29,7 @@ Please describe the tests that you ran to verify your changes:
 - [ ] **Manual testing completed** (if applicable)
 
 ### Test Configuration:
-- Python version(s): 
+- Python version(s):
 - Operating System:
 
 ## Changes Made
@@ -37,7 +37,7 @@ Please describe the tests that you ran to verify your changes:
 ### Added
 - List new features or functionality
 
-### Changed  
+### Changed
 - List changes to existing functionality
 
 ### Removed
@@ -80,6 +80,6 @@ Before submitting your PR, please review the following checklist:
 
 Add any other context about the PR here, including:
 - Performance implications
-- Backwards compatibility concerns  
+- Backwards compatibility concerns
 - Deployment notes
 - Future work suggestions

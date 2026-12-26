@@ -14,23 +14,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python
       uses: actions/setup-python@v4
       with:
         python-version: '3.12'
-    
+
     - name: Install build dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -c constraints.txt build twine
-    
+
     - name: Build package
       run: python -m build
-    
+
     - name: Check package
       run: twine check dist/*
-    
+
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
       with:
@@ -42,22 +42,22 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.12"]
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v4
       with:
         python-version: ${{ matrix.python-version }}
-    
+
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y libjpeg-dev zlib1g-dev
         python -m pip install --upgrade pip
         pip install -c constraints.txt -e ".[test]"
-    
+
     - name: Test with pytest
       run: pytest tests/ -v
 
@@ -65,13 +65,13 @@ jobs:
     needs: [build, test]
     runs-on: ubuntu-latest
     environment: release
-    
+
     steps:
     - name: Download build artifacts
       uses: actions/download-artifact@v4
       with:
         name: dist
         path: dist/
-    
+
     - name: Publish to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1

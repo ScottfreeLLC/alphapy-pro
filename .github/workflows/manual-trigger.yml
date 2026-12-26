@@ -30,7 +30,7 @@ jobs:
         echo "Message: ${{ github.event.inputs.message }}"
         echo "Triggered by: ${{ github.actor }}"
         echo "Branch: ${{ github.ref_name }}"
-    
+
     - name: Trigger Tests Workflow
       if: github.event.inputs.workflow == 'tests' || github.event.inputs.workflow == 'all'
       uses: actions/github-script@v6
@@ -43,7 +43,7 @@ jobs:
             ref: context.ref
           });
           console.log('✅ Tests workflow triggered');
-    
+
     - name: Trigger Pre-commit Workflow
       if: github.event.inputs.workflow == 'pre-commit' || github.event.inputs.workflow == 'all'
       uses: actions/github-script@v6
@@ -56,7 +56,7 @@ jobs:
             ref: context.ref
           });
           console.log('✅ Pre-commit workflow triggered');
-    
+
     - name: Trigger Development Workflow
       if: github.event.inputs.workflow == 'development' || github.event.inputs.workflow == 'all'
       uses: actions/github-script@v6
@@ -73,7 +73,7 @@ jobs:
             }
           });
           console.log('✅ Development workflow triggered');
-    
+
     - name: Summary
       run: |
         echo "🎉 Workflow trigger completed!"

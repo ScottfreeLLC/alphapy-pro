@@ -68,11 +68,9 @@ This project maintains high code quality standards using automated tools:
 
 #### Code Formatting
 ```bash
-# Format all code with black
-black .
-
-# Sort imports with isort
+# Sort imports before formatting. Vendored Kronos code is excluded.
 isort .
+black .
 ```
 
 #### Linting
@@ -85,7 +83,7 @@ mypy alphapy/
 ```
 
 #### Pre-commit Hooks
-All code quality checks run automatically before commits:
+Install the pinned development dependencies and run `pre-commit install` to check staged files. CI checks all tracked files on pull requests.
 ```bash
 # Run all pre-commit hooks manually
 pre-commit run --all-files
@@ -124,12 +122,12 @@ from alphapy.utilities import some_function
 
 class TestSomeFunction:
     """Test suite for some_function."""
-    
+
     def test_some_function_with_valid_input(self):
         """Test some_function with valid input."""
         result = some_function("valid_input")
         assert result == "expected_output"
-    
+
     def test_some_function_with_invalid_input(self):
         """Test some_function raises error with invalid input."""
         with pytest.raises(ValueError):
@@ -154,10 +152,10 @@ class TestSomeFunction:
    pytest
 
    # Run code quality checks
-   black .
    isort .
+   black .
    flake8 .
-   
+
    # Or let pre-commit handle it
    pre-commit run --all-files
    ```
@@ -213,18 +211,18 @@ Example docstring:
 ```python
 def process_data(data: pd.DataFrame, target: str) -> tuple[pd.DataFrame, pd.Series]:
     """Process input data for machine learning.
-    
+
     Args:
         data: Input DataFrame containing features and target
         target: Name of the target column
-        
+
     Returns:
         A tuple containing (features, target) where features is a DataFrame
         and target is a Series.
-        
+
     Raises:
         ValueError: If target column is not found in data.
-        
+
     Example:
         >>> df = pd.DataFrame({'x': [1, 2], 'y': [3, 4]})
         >>> features, target = process_data(df, 'y')

@@ -59,7 +59,7 @@ body:
       placeholder: |
         # Your code here
         import alphapy
-        
+
         # What you're trying to do...
 
   - type: input

@@ -253,7 +253,9 @@ FAMILY_COLORS = {
 def plot_score_by_family(df: pl.DataFrame, out: Path) -> None:
     families = sorted(
         df["flavor_family"].unique().to_list(),
-        key=lambda f: df.filter(pl.col("flavor_family") == f)["pred_test_xgrk"].mean(),
+        key=lambda f: float(
+            df.filter(pl.col("flavor_family") == f)["pred_test_xgrk"].mean()
+        ),
         reverse=True,
     )
 
