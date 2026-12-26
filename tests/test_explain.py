@@ -36,12 +36,32 @@ def test_the_driving_feature_ranks_first_and_the_unit_is_reported(data, estimato
     assert ranking(values, ["a", "b", "c", "d"])["feature"].iloc[0] == "c"
 
 
-def test_boosted_trees_are_explained_in_log_odds(data):
+@pytest.mark.parametrize("model_type", ["classifier", "regressor", "subclass"])
+def test_lightgbm_explains_raw_scores_without_native_contributions(data, monkeypatch, model_type):
     lgb = pytest.importorskip("lightgbm")
+
+    class CustomClassifier(lgb.LGBMClassifier):
+        pass
+
     X, y = data
-    est = lgb.LGBMClassifier(n_estimators=50, verbose=-1).fit(X, y)
-    values, unit = explain_estimator(est, X[:100], X[:50])
-    assert unit == "log-odds" and values.shape == (100, 4)
+    model = {"classifier": lgb.LGBMClassifier, "regressor": lgb.LGBMRegressor, "subclass": CustomClassifier}[model_type]
+    est = model(n_estimators=50, verbose=-1, n_jobs=1).fit(X, y)
+    predict = est.booster_.predict
+
+    def checked_predict(*args, **kwargs):
+        assert not kwargs.get("pred_contrib"), "LightGBM must not compute native SHAP contributions"
+        return predict(*args, **kwargs)
+
+    monkeypatch.setattr(est.booster_, "predict", checked_predict)
+    for missing in (None, X[:0]):
+        with pytest.raises(ValueError, match="background"):
+            explain_estimator(est, X[:100], missing)
+    background = X[100:150]
+    values, unit = explain_estimator(est, X[:100], background)
+    assert unit == ("prediction" if model_type == "regressor" else "log-odds")
+    assert values.shape == (100, 4)
+    baseline = predict(background, raw_score=True).mean()
+    np.testing.assert_allclose(values.sum(axis=1) + baseline, predict(X[:100], raw_score=True), atol=1e-6)
     assert ranking(values, list("abcd"))["feature"].iloc[0] == "c"
 
 

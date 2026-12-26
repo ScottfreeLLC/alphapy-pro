@@ -435,9 +435,9 @@ git push -u origin new-name
 ### Common Commands
 ```bash
 # Setup
-git clone https://github.com/ScottFreeLLC/AlphaPy.git
-cd AlphaPy
-pip install -e .[dev]
+git clone https://github.com/ScottfreeLLC/alphapy-pro.git
+cd alphapy-pro
+pip install -c constraints.txt -e ".[dev]"
 pre-commit install
 
 # Start new feature

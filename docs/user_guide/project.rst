@@ -226,7 +226,7 @@ Configuration Sections
     Visualization options:
     
     * Enable/disable specific plot types
-    * All plots saved to runs/*/plots/
+    * All plots saved to ``runs/*/plots/``
 
 Algorithm Configuration (algos.yml)
 -----------------------------------

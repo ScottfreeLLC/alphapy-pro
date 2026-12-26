@@ -26,7 +26,8 @@
 Each algorithm is explained on a seeded sample of the test rows (the training rows when there are no test labels),
 using the estimator AlphaPy fitted before any calibration (for XGBoost with early stopping, the fit on its training
 split). A pipeline (AlphaPy scales linear models and neighbours in one) is unwrapped: its last step is explained on the
-output of the steps before it. Tree ensembles use SHAP's exact tree explainer, linear models its linear explainer, and
+output of the steps before it. LightGBM uses interventional Tree SHAP with the sampled training background.
+Other tree ensembles use SHAP's default tree explainer, linear models its linear explainer, and
 anything else a permutation explainer on fewer rows. Binary classifiers and regressors are supported; multiclass
 models are skipped with a message. Window models (the ``sequence`` section) are explained by channel and bar age:
 the row's own bar, 2-5 bars back, 6-10, 11-20, 21-60 and older, each group's columns masked together.
@@ -91,15 +92,24 @@ def explain_estimator(estimator, X: np.ndarray, background: np.ndarray, seed: in
     if is_classifier(estimator) and len(getattr(estimator, "classes_", [0, 1])) > 2:
         raise ValueError("multiclass models are not explained")
     kind = _kind(estimator)
-    masker = shap.maskers.Independent(background, max_samples=len(background))
-    if kind == "tree":
+    if shap.utils.safe_isinstance(estimator, "lightgbm.sklearn.LGBMModel"):
+        # Without background data SHAP delegates to LightGBM's native
+        # contribution predictor (GHSA-fhjh-xqqj-cjf5). Never fall back to it.
+        if background is None or len(background) == 0:
+            raise ValueError("LightGBM explanations require training background rows")
+        kind = "tree"
+        explainer = shap.TreeExplainer(estimator, data=background, feature_perturbation="interventional")
+        values = explainer.shap_values(X)
+    elif kind == "tree":
         values = shap.TreeExplainer(estimator).shap_values(X)
-    elif kind == "linear":
-        values = shap.LinearExplainer(estimator, masker).shap_values(X)
     else:
-        predict = (lambda x: estimator.predict_proba(x)[:, 1]) if is_classifier(estimator) else estimator.predict
-        explainer = shap.PermutationExplainer(predict, masker, seed=seed)
-        values = explainer(X, max_evals=max(500, 2 * X.shape[1] + 1)).values
+        masker = shap.maskers.Independent(background, max_samples=len(background))
+        if kind == "linear":
+            values = shap.LinearExplainer(estimator, masker).shap_values(X)
+        else:
+            predict = (lambda x: estimator.predict_proba(x)[:, 1]) if is_classifier(estimator) else estimator.predict
+            explainer = shap.PermutationExplainer(predict, masker, seed=seed)
+            values = explainer(X, max_evals=max(500, 2 * X.shape[1] + 1)).values
     values = np.asarray(values)
     if values.ndim == 3:              # rows x features x classes: the positive class
         values = values[..., -1]

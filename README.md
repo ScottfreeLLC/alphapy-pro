@@ -23,10 +23,22 @@ AlphaPy is a domain-agnostic machine learning pipeline framework for data scient
 ```bash
 git clone https://github.com/ScottfreeLLC/alphapy-pro.git
 cd alphapy-pro
-pip install -e ".[dev]"
+pip install -c constraints.txt -e ".[dev]"
 ```
 
 After install, the `alphapy` command is on your PATH directly.
+
+Use `constraints.txt` for pip installs or the checked-in `uv.lock` for uv installs.
+Until Pillow ships a patched wheel for [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9),
+these select the upstream source fix. Building it requires a C compiler and the
+JPEG and zlib development libraries. Documentation builds require Python 3.13
+or newer. The application and tests still support Python 3.12.
+
+Load only trusted model artifacts. LightGBM has no patched release for
+[GHSA-fhjh-xqqj-cjf5](https://github.com/advisories/GHSA-fhjh-xqqj-cjf5).
+AlphaPy uses interventional Tree SHAP with sampled training rows for LightGBM.
+The reference distribution changes, so feature attributions can differ from
+older reports even when predictions match.
 
 ## Quick start
 

@@ -357,10 +357,6 @@ class _Pool:
 
     def offer(self, tree):
         """Offer a formula; return the reward (the gain in combined IC, or the invalid-formula reward)."""
-        with np.errstate(all="ignore"):      # Accelerate's matmul raises spurious floating-point warnings
-            return self._offer(tree)
-
-    def _offer(self, tree):
         text = to_string(tree)
         if text in self.formulas:
             return 0.0

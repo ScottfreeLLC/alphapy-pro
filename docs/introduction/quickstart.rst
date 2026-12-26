@@ -5,7 +5,7 @@ Install AlphaPy Pro from source::
 
     git clone https://github.com/ScottFreeLLC/alphapy-pro.git
     cd alphapy-pro
-    pip install -e ".[dev]"
+    pip install -c constraints.txt -e ".[dev]"
 
 .. note:: Please refer to :doc:`install` for detailed installation instructions.
 
