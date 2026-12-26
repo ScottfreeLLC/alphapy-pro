@@ -91,6 +91,24 @@ pre-commit run --all-files
 
 ### Testing
 
+The Tests workflow runs the full suite on pushes and pull requests to `main`
+and `develop`. To run it locally, install the optional learners and explainers
+along with the test tools.
+
+```bash
+uv pip install -c constraints.txt -e ".[dev,test,explain,sequence,deep]"
+pytest tests/ -v -rs
+```
+
+CI uses CPU-only PyTorch and caches pip downloads. It also caches the Kronos
+model and tokenizer at the revisions in `alphapy/kronos_features.py`. The
+first local Kronos run needs access to Hugging Face unless those files are
+already cached. CI fetches both before running pytest with the Hub offline.
+
+CI fails on skipped tests or modules and requires at least 160 test cases.
+Check the pytest skip summary for missing dependencies or weights. If tests
+are deliberately consolidated, review the minimum in `.github/workflows/tests.yml`.
+
 #### Running Tests
 ```bash
 # Run all tests
