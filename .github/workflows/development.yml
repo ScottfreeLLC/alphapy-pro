@@ -55,8 +55,10 @@ jobs:
     
     - name: Install dependencies
       run: |
+        sudo apt-get update
+        sudo apt-get install -y libjpeg-dev zlib1g-dev
         python -m pip install --upgrade pip
-        pip install -e .[dev,test]
+        pip install -c constraints.txt -e ".[dev,test]"
     
     - name: Quick lint check on new files
       run: |

@@ -12,9 +12,15 @@ in editable mode::
 
     git clone https://github.com/ScottFreeLLC/alphapy-pro.git
     cd alphapy-pro
-    pip install -e ".[dev]"
+    pip install -c constraints.txt -e ".[dev]"
 
-This will install AlphaPy Pro along with all required dependencies.
+The constraints select a patched Pillow source build. Install a C compiler
+and the development headers for JPEG and zlib before building.
+
+Build the documentation from the repository root with Python 3.13 or later::
+
+    python -m pip install -r docs/requirements.txt
+    python -m sphinx -b html docs docs/_build/html
 
 Dependencies
 ------------
@@ -41,12 +47,12 @@ Platform-Specific Notes
     LightGBM and XGBoost should install correctly with recent versions.
     
 **Windows**
-    All packages should install correctly via pip. If you encounter issues
-    with XGBoost, refer to the official XGBoost documentation.
+    The pinned Pillow source build requires a C compiler and the JPEG and
+    zlib development libraries.
 
 **Linux**
-    Standard installation should work without issues. Ensure you have
-    Python development headers installed (python3-dev on Ubuntu/Debian).
+    On Ubuntu or Debian, install ``build-essential``, ``python3-dev``,
+    ``libjpeg-dev`` and ``zlib1g-dev`` before installing AlphaPy.
 
 Verifying Installation
 ----------------------
@@ -66,7 +72,7 @@ If you encounter installation issues:
 
 1. **Upgrade pip**: ``pip install --upgrade pip``
 2. **Clear pip cache**: ``pip cache purge``
-3. **Install with verbose output**: ``pip install -v -e .``
+3. **Install with verbose output**: ``pip install -v -c constraints.txt -e .``
 4. **Check for conflicting packages**: ``pip check``
 
 For specific package issues, consult the documentation for that package:

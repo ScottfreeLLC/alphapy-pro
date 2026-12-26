@@ -6,7 +6,8 @@ Thank you for your interest in contributing to AlphaPy Pro! This guide will help
 
 ### Prerequisites
 
-- Python 3.10+ (3.10, 3.11, or 3.12)
+- Python 3.12 or later (3.13 or later for documentation)
+- A C compiler and JPEG and zlib development headers for the pinned Pillow build
 - Git
 - pip
 
@@ -21,7 +22,7 @@ Thank you for your interest in contributing to AlphaPy Pro! This guide will help
 2. **Install in development mode**:
    ```bash
    # Install with all development dependencies
-   pip install -e .[dev]
+   pip install -c constraints.txt -e ".[dev]"
    ```
 
 3. **Install pre-commit hooks**:

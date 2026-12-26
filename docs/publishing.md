@@ -69,7 +69,7 @@ If needed, you can publish manually:
 
 ```bash
 # Install build tools
-pip install build twine
+pip install -c constraints.txt build twine
 
 # Build the package
 python -m build

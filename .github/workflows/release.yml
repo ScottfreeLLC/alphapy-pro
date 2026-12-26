@@ -23,7 +23,7 @@ jobs:
     - name: Install build dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install build twine
+        pip install -c constraints.txt build twine
     
     - name: Build package
       run: python -m build
@@ -53,8 +53,10 @@ jobs:
     
     - name: Install dependencies
       run: |
+        sudo apt-get update
+        sudo apt-get install -y libjpeg-dev zlib1g-dev
         python -m pip install --upgrade pip
-        pip install -e .[test]
+        pip install -c constraints.txt -e ".[test]"
     
     - name: Test with pytest
       run: pytest tests/ -v

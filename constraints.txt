@@ -1,0 +1,5 @@
+# pip does not read uv.lock. Pin the same upstream ImageMath fix as the lock.
+pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05
+docutils>=0.23.1
+# Match the OpenBLAS build in pyproject.toml for Apple Silicon.
+numpy @ https://files.pythonhosted.org/packages/66/ee/560deadcdde6c2f90200450d5938f63a34b37e27ebff162810f716f6a230/numpy-2.2.6-cp312-cp312-macosx_11_0_arm64.whl#sha256=de749064336d37e340f640b05f24e9e3dd678c57318c7289d222a8a2f543e90c ; sys_platform == 'darwin' and platform_machine == 'arm64' and python_version == '3.12' and implementation_name == 'cpython'
