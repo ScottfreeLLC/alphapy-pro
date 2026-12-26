@@ -863,56 +863,35 @@ def plot_boundary(model, partition, f1=0, f2=1):
 
     # Get X, Y for correct partition
 
+    from alphapy.model import algo_matrix
+
     X, y = get_partition_data(model, partition)
+    X = np.asarray(X, dtype=float)
+    y = np.asarray(y).ravel()
+    if f1 == f2:
+        raise ValueError("Boundary plots require two distinct features")
 
-    # Subset for the two boundary features
+    # Vary two raw columns while holding the others at their partition medians.
+    x, z = X[:, f1], X[:, f2]
+    xx, zz = np.meshgrid(np.linspace(x.min(), x.max(), 100),
+                         np.linspace(z.min(), z.max(), 100))
+    grid = np.tile(np.median(X, axis=0), (xx.size, 1))
+    grid[:, f1], grid[:, f2] = xx.ravel(), zz.ravel()
 
-    X = X[[f1, f2]]
+    n_classes = len(model.estimators[model.algolist[0]].classes_)
+    fig, axes = plt.subplots(len(model.algolist), n_classes, squeeze=False,
+                             figsize=(4 * n_classes, 3 * len(model.algolist)))
+    for row, algo in zip(axes, model.algolist):
+        estimator = model.estimators[algo]
+        probabilities = estimator.predict_proba(algo_matrix(model, algo, grid)[0])
+        for ax, label, values in zip(row, estimator.classes_, probabilities.T, strict=True):
+            image = ax.pcolormesh(xx, zz, values.reshape(xx.shape), vmin=0, vmax=1)
+            selected = y == label
+            ax.scatter(x[selected], z[selected], c="k", s=10)
+            ax.set_title(f"{algo} — class {label}")
+            fig.colorbar(image, ax=ax, label="Probability")
 
-    # Initialize plot
-
-    n_classifiers = len(model.algolist)
-    plt.figure(figsize=(3 * 2, n_classifiers * 2))
-    plt.subplots_adjust(bottom=.2, top=.95)
-
-    xx = np.linspace(3, 9, 100)
-    yy = np.linspace(1, 5, 100).T
-    xx, yy = np.meshgrid(xx, yy)
-    Xfull = np.c_[xx.ravel(), yy.ravel()]
-
-    # Plot each classification probability
-
-    for index, name in enumerate(model.algolist):
-        # predictions
-        y_pred = model.preds[(algo, partition)]
-        classif_rate = np.mean(y_pred.ravel() == y.ravel()) * 100
-        logger.info("Classification Rate for %s : %f " % (name, classif_rate))
-        # probabilities
-        probas = model.probas[(algo, partition)]
-        n_classes = np.unique(y_pred).size
-        # plot each class
-        for k in range(n_classes):
-            plt.subplot(n_classifiers, n_classes, index * n_classes + k + 1)
-            plt.title("Class %d" % k)
-            if k == 0:
-                plt.ylabel(name)
-            imshow_handle = plt.imshow(probas[:, k].reshape((100, 100)),
-                                       extent=(3, 9, 1, 5), origin='lower')
-            plt.xticks(())
-            plt.yticks(())
-            idx = (y_pred == k)
-            if idx.any():
-                plt.scatter(X[idx, 0], X[idx, 1], marker='o', c='k')
-
-    # Plot the probability color bar
-
-    ax = plt.axes([0.15, 0.04, 0.7, 0.05])
-    plt.title("Probability")
-    plt.colorbar(imshow_handle, cax=ax, orientation='horizontal')
-
-    # Save the plot
-    plot_dir = get_plot_directory(model)
-    write_plot('matplotlib', figure, 'boundary', pstring, plot_dir)
+    write_plot('matplotlib', fig, 'boundary', pstring, get_plot_directory(model))
 
 
 #
@@ -957,15 +936,15 @@ def plot_partial_dependence(est, X, features, fnames, tag,
 
     # Plot partial dependence
 
-    fig, axs = PartialDependenceDisplay(est, X, features, feature_names=fnames,
+    display = PartialDependenceDisplay.from_estimator(est, X, features, feature_names=fnames,
                                         grid_resolution=50, n_jobs=worker_jobs(n_jobs, est),
                                         verbose=verbosity)
     title = "Partial Dependence Plot"
-    fig.suptitle(title)
-    plt.subplots_adjust(top=0.9)  # tight_layout causes overlap with suptitle
+    display.figure_.suptitle(title)
+    display.figure_.subplots_adjust(top=0.9)  # tight_layout causes overlap with suptitle
 
     # Save the plot
-    write_plot(model, 'matplotlib', plt, 'partial_dependence', tag, directory)
+    write_plot('matplotlib', display.figure_ if directory else plt, 'partial_dependence', tag, directory)
 
 
 #
