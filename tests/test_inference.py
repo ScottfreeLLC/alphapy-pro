@@ -22,7 +22,11 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV = {**os.environ, "ALPHAPY_ROOT": str(ROOT), "PYTHONPATH": os.pathsep.join([str(ROOT), os.environ.get("PYTHONPATH", "")])}
+ENV = {
+    **os.environ,
+    "ALPHAPY_ROOT": str(ROOT),
+    "PYTHONPATH": os.pathsep.join([str(ROOT), os.environ.get("PYTHONPATH", "")]),
+}
 TIGHT = {"rtol": 1e-9, "atol": 1e-12}
 
 
@@ -32,15 +36,22 @@ def rows(n, seed, start="2020-01-01"):
     rng = np.random.default_rng(seed)
     a = rng.normal(size=n)
     hour = rng.integers(0, 24, n)
-    frame = pd.DataFrame({
-        "date": pd.date_range(start, periods=n, freq="D").strftime("%Y-%m-%d"),
-        "a": a, "b": rng.normal(size=n), "c": rng.normal(loc=3.0, scale=2.0, size=n),
-        "volume": rng.lognormal(mean=8.0, sigma=1.0, size=n),
-        "hour": hour, "day_of_week": rng.integers(0, 7, n),
-        "sector": rng.choice(["tech", "energy", "retail"], n),
-        "venue": rng.choice(["x", "y", "z"], n),
-        "label": (a + 0.08 * (hour - 12) + 0.7 * rng.normal(size=n) > 0).astype(int),
-    })
+    frame = pd.DataFrame(
+        {
+            "date": pd.date_range(start, periods=n, freq="D").strftime("%Y-%m-%d"),
+            "a": a,
+            "b": rng.normal(size=n),
+            "c": rng.normal(loc=3.0, scale=2.0, size=n),
+            "volume": rng.lognormal(mean=8.0, sigma=1.0, size=n),
+            "hour": hour,
+            "day_of_week": rng.integers(0, 7, n),
+            "sector": rng.choice(["tech", "energy", "retail"], n),
+            "venue": rng.choice(["x", "y", "z"], n),
+            "label": (a + 0.08 * (hour - 12) + 0.7 * rng.normal(size=n) > 0).astype(
+                int
+            ),
+        }
+    )
     frame.loc[rng.random(n) < 0.06, "a"] = np.nan
     frame.loc[rng.random(n) < 0.04, "c"] = np.nan
     return frame
@@ -48,12 +59,23 @@ def rows(n, seed, start="2020-01-01"):
 
 def tabular_config(algorithms, **features):
     config = yaml.safe_load((ROOT / "config/model.yml.template").read_text())
-    config["project"] |= {"directory": ".", "file_extension": "csv", "live_results": False, "submission_file": None,
-                          "submit_probas": False}
-    config["model"] |= {"algorithms": algorithms, "target": "label", "estimators": 21, "cv_folds": 3,
-                        "grid_search": {"option": False}, "scoring_function": "roc_auc",
-                        "calibration": {"option": True, "type": "isotonic"},
-                        "cv_time_blocks": {"option": True, "column": "date", "embargo": 1}}
+    config["project"] |= {
+        "directory": ".",
+        "file_extension": "csv",
+        "live_results": False,
+        "submission_file": None,
+        "submit_probas": False,
+    }
+    config["model"] |= {
+        "algorithms": algorithms,
+        "target": "label",
+        "estimators": 21,
+        "cv_folds": 3,
+        "grid_search": {"option": False},
+        "scoring_function": "roc_auc",
+        "calibration": {"option": True, "type": "isotonic"},
+        "cv_time_blocks": {"option": True, "column": "date", "embargo": 1},
+    }
     config["data"] |= {"drop": ["date"], "shuffle": False}
     config["features"] |= {
         "scaling": {"option": True, "type": "standard"},
@@ -61,7 +83,13 @@ def tabular_config(algorithms, **features):
         "factors": ["sector"],
         "encoding": {"rounding": 3, "type": "target"},
         "clustering": {"option": True, "increment": 2, "maximum": 4, "minimum": 2},
-        "pca": {"option": True, "increment": 1, "maximum": 3, "minimum": 2, "whiten": False},
+        "pca": {
+            "option": True,
+            "increment": 1,
+            "maximum": 3,
+            "minimum": 2,
+            "whiten": False,
+        },
         "numpy": {"option": True},
         "interactions": {"option": True, "poly_degree": 2, "sampling_pct": 50},
         "variance": {"option": True, "threshold": 0.0},
@@ -72,7 +100,9 @@ def tabular_config(algorithms, **features):
     return config
 
 
-def make_project(folder: Path, config: dict, train: pd.DataFrame, test: pd.DataFrame) -> Path:
+def make_project(
+    folder: Path, config: dict, train: pd.DataFrame, test: pd.DataFrame
+) -> Path:
     (folder / "config").mkdir(parents=True)
     (folder / "data").mkdir()
     (folder / "config/model.yml").write_text(yaml.safe_dump(config, sort_keys=False))
@@ -82,9 +112,20 @@ def make_project(folder: Path, config: dict, train: pd.DataFrame, test: pd.DataF
 
 
 def run_alphapy(folder: Path, *args, fails=False) -> str:
-    done = subprocess.run([sys.executable, "-c", "import sys; sys.argv = ['alphapy', *sys.argv[1:]]; "
-                           "from alphapy.alphapy_main import main; main()", *args],
-                          cwd=folder, env=ENV, capture_output=True, text=True, timeout=600)
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.argv = ['alphapy', *sys.argv[1:]]; "
+            "from alphapy.alphapy_main import main; main()",
+            *args,
+        ],
+        cwd=folder,
+        env=ENV,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
     log = done.stdout + done.stderr
     assert (done.returncode != 0) == fails, log[-4000:]
     return log
@@ -95,7 +136,16 @@ def train(folder: Path) -> Path:
     return sorted((folder / "runs").iterdir())[-1]
 
 
-def score(run: Path, frame: Path, *, mode="batch", history=None, algorithms=None, pandas=False, short=False):
+def score(
+    run: Path,
+    frame: Path,
+    *,
+    mode="batch",
+    history=None,
+    algorithms=None,
+    pandas=False,
+    short=False,
+):
     """Score a CSV of raw rows through ``alphapy.inference`` in a subprocess (read as training reads its files, or
     with pandas and a labelled index). ``batch`` and ``rows`` return probabilities in one call or one call per row.
     ``both`` returns predictions and probabilities. ``features`` returns the feature matrix.
@@ -129,7 +179,13 @@ def score(run: Path, frame: Path, *, mode="batch", history=None, algorithms=None
             result = run.features(frame)
         pickle.dump(result, open({str(out)!r}, 'wb'))
     """)
-    done = subprocess.run([sys.executable, "-c", code], env=ENV, capture_output=True, text=True, timeout=600)
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        env=ENV,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
     assert done.returncode == 0, (done.stdout + done.stderr)[-4000:]
     with open(out, "rb") as f:
         return pickle.load(f)
@@ -141,7 +197,9 @@ def training_probabilities(run: Path, partition="test") -> pd.DataFrame:
     return ranked.set_index("date").sort_index()
 
 
-def assert_reproduces(scores: pd.DataFrame, run: Path, frame: pd.DataFrame, partition="test"):
+def assert_reproduces(
+    scores: pd.DataFrame, run: Path, frame: pd.DataFrame, partition="test"
+):
     manifest = json.loads((run / "model/manifest.json").read_text())
     expected = training_probabilities(run, partition)
     scores = scores.set_axis(frame["date"].to_numpy()).sort_index()
@@ -157,32 +215,57 @@ def assert_reproduces(scores: pd.DataFrame, run: Path, frame: pd.DataFrame, part
 def tabular(tmp_path_factory):
     folder = tmp_path_factory.mktemp("tabular")
     train_rows, test_rows = rows(900, 1), rows(300, 2, start="2022-06-19")
-    run = train(make_project(folder, tabular_config(["LGB", "LOGR"]), train_rows, test_rows))
+    run = train(
+        make_project(folder, tabular_config(["LGB", "LOGR"]), train_rows, test_rows)
+    )
     return folder, run, test_rows
 
 
-def test_predict_proba_reproduces_the_test_probabilities_of_every_algorithm_and_the_blend(tabular):
+def test_predict_proba_reproduces_the_test_probabilities_of_every_algorithm_and_the_blend(
+    tabular,
+):
     folder, run, test_rows = tabular
     assert_reproduces(score(run, folder / "data/test.csv"), run, test_rows)
 
 
-@pytest.mark.parametrize("algo, calibration", [
-    ("LGB", None), ("LGB", "sigmoid"), ("LGB", "vennabers"), ("LGBR", None),
-])
+@pytest.mark.parametrize(
+    "algo, calibration",
+    [
+        ("LGB", None),
+        ("LGB", "sigmoid"),
+        ("LGB", "vennabers"),
+        ("LGBR", None),
+    ],
+)
 def test_lightgbm_reproduces_training_at_an_integer_split(tmp_path, algo, calibration):
     """At the midpoint, 1_000_000_096 rounds up in float32 but is exact in float64.
-    LightGBM scores integer arrays through float32, so changing the input type can flip a prediction."""
+    LightGBM scores integer arrays through float32, so changing the input type can flip a prediction.
+    """
     config = tabular_config([algo])
-    config["features"] = yaml.safe_load((ROOT / "config/model.yml.template").read_text())["features"]
+    config["features"] = yaml.safe_load(
+        (ROOT / "config/model.yml.template").read_text()
+    )["features"]
     config["features"]["scaling"]["option"] = False
     config["pipeline"]["number_jobs"] = 1
-    config["model"]["calibration"] = {"option": calibration is not None, "type": calibration or "sigmoid"}
+    config["model"]["calibration"] = {
+        "option": calibration is not None,
+        "type": calibration or "sigmoid",
+    }
     if algo == "LGBR":
-        config["model"].update(type="regression", scoring_function="neg_mean_absolute_error")
+        config["model"].update(
+            type="regression", scoring_function="neg_mean_absolute_error"
+        )
 
     def counters(values):
-        return pd.DataFrame({"date": pd.date_range("2020-01-01", periods=len(values)).strftime("%Y-%m-%d"),
-                             "counter": values, "label": (values > 1_000_000_096).astype(int)})
+        return pd.DataFrame(
+            {
+                "date": pd.date_range("2020-01-01", periods=len(values)).strftime(
+                    "%Y-%m-%d"
+                ),
+                "counter": values,
+                "label": (values > 1_000_000_096).astype(int),
+            }
+        )
 
     training = counters(np.tile([1_000_000_000, 1_000_000_192], 300))
     test = counters(np.arange(1_000_000_000, 1_000_000_193))
@@ -195,19 +278,26 @@ def test_lightgbm_reproduces_training_at_an_integer_split(tmp_path, algo, calibr
     if algo == "LGBR":
         assert probabilities is None
     else:
-        np.testing.assert_allclose(probabilities[algo], expected["prob_test_lgb"], **TIGHT)
+        np.testing.assert_allclose(
+            probabilities[algo], expected["prob_test_lgb"], **TIGHT
+        )
 
 
 def test_predict_mode_writes_the_test_probabilities_training_recorded(tabular):
     folder, run, test_rows = tabular
     recorded = (run / "output/ranked_test.csv").read_bytes()
-    run_alphapy(folder, "--predict", "--rundir", run.name)                      # a run name under runs/
-    assert (run / "output/ranked_test.csv").read_bytes() == recorded          # training's record is kept
+    run_alphapy(folder, "--predict", "--rundir", run.name)  # a run name under runs/
+    assert (
+        run / "output/ranked_test.csv"
+    ).read_bytes() == recorded  # training's record is kept
     predicted = pd.read_csv(run / "output/ranked_predict.csv")
     expected = pd.read_csv(run / "output/ranked_test.csv")
-    assert list(predicted.columns) == list(expected.columns)                    # the same ranked format
+    assert list(predicted.columns) == list(expected.columns)  # the same ranked format
     assert predicted["prob_test_best"].is_monotonic_decreasing
-    predicted, expected = predicted.set_index("date").sort_index(), expected.set_index("date").sort_index()
+    predicted, expected = (
+        predicted.set_index("date").sort_index(),
+        expected.set_index("date").sort_index(),
+    )
     for column in [c for c in expected.columns if c.startswith("prob_test_")]:
         assert np.allclose(predicted[column], expected[column], **TIGHT), column
     for column in [c for c in expected.columns if c.startswith("pred_test_")]:
@@ -226,7 +316,9 @@ def test_a_single_row_with_zero_hour_and_weekday_and_a_gap_keeps_every_feature(t
     folder, run, test_rows = tabular
     row = test_rows.iloc[[5]].assign(hour=0, day_of_week=0, a=np.nan)
     row.to_csv(folder / "one.csv", index=False)
-    pd.concat([row, test_rows.iloc[:30]]).to_csv(folder / "with_others.csv", index=False)
+    pd.concat([row, test_rows.iloc[:30]]).to_csv(
+        folder / "with_others.csv", index=False
+    )
     features = score(run, folder / "one.csv", mode="features")
     manifest = json.loads((run / "model/manifest.json").read_text())
     assert list(features.columns) == manifest["feature_names"] and len(features) == 1
@@ -235,11 +327,14 @@ def test_a_single_row_with_zero_hour_and_weekday_and_a_gap_keeps_every_feature(t
     assert np.allclose(alone.to_numpy(), among.iloc[:1].to_numpy(), **TIGHT)
 
 
-def test_a_pandas_frame_keeps_its_index_and_a_gap_in_an_integer_column_is_imputed(tabular):
+def test_a_pandas_frame_keeps_its_index_and_a_gap_in_an_integer_column_is_imputed(
+    tabular,
+):
     """pandas reads an integer column with a gap as floats; the run casts it back and imputes as training did."""
     folder, run, test_rows = tabular
-    test_rows.iloc[:20].assign(hour=lambda d: d["hour"].where(d.index != d.index[3])).to_csv(folder / "gap.csv",
-                                                                                          index=False)
+    test_rows.iloc[:20].assign(
+        hour=lambda d: d["hour"].where(d.index != d.index[3])
+    ).to_csv(folder / "gap.csv", index=False)
     from_pandas = score(run, folder / "gap.csv", pandas=True)
     from_polars = score(run, folder / "gap.csv")
     assert list(from_pandas.index) == [f"row{i}" for i in range(20)]
@@ -251,22 +346,43 @@ def test_no_fitted_feature_step_reads_the_test_rows(tabular, tmp_path):
     the fitted pipeline are unchanged. Training used to fit imputation, scaling, clustering, PCA and the low-variance
     mask on training and test rows together."""
     folder, run, test_rows = tabular
-    changed = test_rows.assign(a=test_rows["a"] * 1000 + 50, b=np.nan, volume=test_rows["volume"] * 1e6,
-                               hour=23, sector="unseen", venue="never")
-    other = train(make_project(tmp_path / "other", tabular_config(["LGB", "LOGR"]),
-                               pd.read_csv(folder / "data/train.csv"), changed))
-    first, second = training_probabilities(run, "train"), training_probabilities(other, "train")
+    changed = test_rows.assign(
+        a=test_rows["a"] * 1000 + 50,
+        b=np.nan,
+        volume=test_rows["volume"] * 1e6,
+        hour=23,
+        sector="unseen",
+        venue="never",
+    )
+    other = train(
+        make_project(
+            tmp_path / "other",
+            tabular_config(["LGB", "LOGR"]),
+            pd.read_csv(folder / "data/train.csv"),
+            changed,
+        )
+    )
+    first, second = training_probabilities(run, "train"), training_probabilities(
+        other, "train"
+    )
     for column in ("prob_train_lgb", "prob_train_logr", "prob_train_blend"):
         assert np.allclose(first[column], second[column], **TIGHT), column
     # and both pipelines turn the same rows into the same features
-    assert np.allclose(score(run, folder / "data/test.csv", mode="features").to_numpy(),
-                       score(other, folder / "data/test.csv", mode="features").to_numpy(), **TIGHT)
+    assert np.allclose(
+        score(run, folder / "data/test.csv", mode="features").to_numpy(),
+        score(other, folder / "data/test.csv", mode="features").to_numpy(),
+        **TIGHT,
+    )
 
 
 def test_a_frame_missing_a_training_column_is_refused(tabular):
     folder, run, test_rows = tabular
-    test_rows.drop(columns=["hour"]).iloc[:5].to_csv(folder / "no_hour.csv", index=False)
-    with pytest.raises(AssertionError, match=r"lacks columns the run was trained on: \['hour'\]"):
+    test_rows.drop(columns=["hour"]).iloc[:5].to_csv(
+        folder / "no_hour.csv", index=False
+    )
+    with pytest.raises(
+        AssertionError, match=r"lacks columns the run was trained on: \['hour'\]"
+    ):
         score(run, folder / "no_hour.csv")
 
 
@@ -278,14 +394,18 @@ def copy_project(folder: Path, run: Path, to: Path) -> Path:
 def test_predict_mode_scores_unlabelled_rows(tabular, tmp_path):
     folder, run, test_rows = tabular
     run = copy_project(folder, run, tmp_path / "copy")
-    test_rows.assign(label=test_rows["label"].where(test_rows.index % 3 != 0)).to_csv(tmp_path / "copy/data/test.csv",
-                                                                                     index=False)
+    test_rows.assign(label=test_rows["label"].where(test_rows.index % 3 != 0)).to_csv(
+        tmp_path / "copy/data/test.csv", index=False
+    )
     run_alphapy(tmp_path / "copy", "--predict", "--rundir", str(run))
     predicted = pd.read_csv(run / "output/ranked_predict.csv")
     assert len(predicted) == len(test_rows) and predicted["label"].isna().sum() == 100
     expected = training_probabilities(run)
-    assert np.allclose(predicted.set_index("date").sort_index()["prob_test_blend"], expected["prob_test_blend"],
-                       **TIGHT)
+    assert np.allclose(
+        predicted.set_index("date").sort_index()["prob_test_blend"],
+        expected["prob_test_blend"],
+        **TIGHT,
+    )
 
 
 def test_predict_mode_refuses_the_run_input_copy_and_live_results(tabular, tmp_path):
@@ -293,34 +413,65 @@ def test_predict_mode_refuses_the_run_input_copy_and_live_results(tabular, tmp_p
     run = copy_project(folder, run, tmp_path / "copy")
     (tmp_path / "copy/data/test.csv").unlink()
     log = run_alphapy(tmp_path / "copy", "--predict", "--rundir", str(run), fails=True)
-    assert "The project has no data/test.csv, and the run's input/test.csv is training's copy" in log
+    assert (
+        "The project has no data/test.csv, and the run's input/test.csv is training's copy"
+        in log
+    )
     test_rows.to_csv(tmp_path / "copy/data/test.csv", index=False)
     config = yaml.safe_load((tmp_path / "copy/config/model.yml").read_text())
     config["project"]["live_results"] = True
-    (tmp_path / "copy/config/model.yml").write_text(yaml.safe_dump(config, sort_keys=False))
-    (run / "output/ranked_predict.csv").unlink(missing_ok=True)          # left by an earlier predict-mode test
+    (tmp_path / "copy/config/model.yml").write_text(
+        yaml.safe_dump(config, sort_keys=False)
+    )
+    (run / "output/ranked_predict.csv").unlink(
+        missing_ok=True
+    )  # left by an earlier predict-mode test
     log = run_alphapy(tmp_path / "copy", "--predict", "--rundir", str(run), fails=True)
-    assert "live_results is set" in log and not (run / "output/ranked_predict.csv").exists()
+    assert (
+        "live_results is set" in log
+        and not (run / "output/ranked_predict.csv").exists()
+    )
 
 
 def pipeline_for(train_rows, **specs):
     """A feature pipeline fitted in this process on ``train_rows`` (every option off unless given)."""
     from alphapy.features import PIPELINE_SPECS, FeaturePipeline
     from alphapy.globals import ModelType
-    specs = {key: False for key in PIPELINE_SPECS} | {
-        "drop": [], "factors": [], "sentinel": -1, "transforms": None, "model_type": ModelType.classification,
-        "pvalue_level": 0.05, "lv_threshold": 0.0, "seed": 0, "n_jobs": 1} | specs
+
+    specs = (
+        {key: False for key in PIPELINE_SPECS}
+        | {
+            "drop": [],
+            "factors": [],
+            "sentinel": -1,
+            "transforms": None,
+            "model_type": ModelType.classification,
+            "pvalue_level": 0.05,
+            "lv_threshold": 0.0,
+            "seed": 0,
+            "n_jobs": 1,
+        }
+        | specs
+    )
     frame = pl.from_pandas(train_rows)
     pipeline = FeaturePipeline(specs, frame.schema)
-    model = SimpleNamespace(specs=specs, feature_map={}, algolist=[], fnames_algo={}, feature_names=[])
+    model = SimpleNamespace(
+        specs=specs, feature_map={}, algolist=[], fnames_algo={}, feature_names=[]
+    )
     pipeline.fit_transform(model, frame, np.arange(len(train_rows)) % 2)
     return pipeline
 
 
 def test_a_text_value_training_never_saw_gets_minus_one():
-    pipeline = pipeline_for(pd.DataFrame({"venue": ["x", "y", "x", "y"], "a": [1.0, 2.0, 3.0, 4.0]}))
-    features = pipeline.transform(pipeline.conform(pd.DataFrame({"venue": ["z", "y"], "a": [1.0, 2.0]})))
-    assert pipeline.feature_names == ["venue_factor", "a"] and features[:, 0].tolist() == [-1, 1]
+    pipeline = pipeline_for(
+        pd.DataFrame({"venue": ["x", "y", "x", "y"], "a": [1.0, 2.0, 3.0, 4.0]})
+    )
+    features = pipeline.transform(
+        pipeline.conform(pd.DataFrame({"venue": ["z", "y"], "a": [1.0, 2.0]}))
+    )
+    assert pipeline.feature_names == ["venue_factor", "a"] and features[
+        :, 0
+    ].tolist() == [-1, 1]
 
 
 def test_a_value_at_or_below_zero_in_a_log_transformed_column_is_refused():
@@ -333,18 +484,28 @@ def test_a_value_at_or_below_zero_in_a_log_transformed_column_is_refused():
 
 def test_t_sne_is_refused():
     with pytest.raises(ValueError, match="t-SNE cannot place rows"):
-        pipeline_for(pd.DataFrame({"a": np.arange(20.0), "b": np.arange(20.0) ** 2}), tsne=True)
+        pipeline_for(
+            pd.DataFrame({"a": np.arange(20.0), "b": np.arange(20.0) ** 2}), tsne=True
+        )
 
 
 def test_a_fractional_value_in_an_integer_column_is_refused():
-    pipeline = pipeline_for(pd.DataFrame({"hour": [0, 5, 9, 23], "a": [1.0, 2.0, 3.0, 4.0]}))
-    assert pipeline.conform(pd.DataFrame({"hour": [7.0, np.nan], "a": [1.0, 2.0]}))["hour"].to_list() == [7, None]
-    with pytest.raises(ValueError, match=r"fractional values in columns training read as integers: \['hour'\]"):
+    pipeline = pipeline_for(
+        pd.DataFrame({"hour": [0, 5, 9, 23], "a": [1.0, 2.0, 3.0, 4.0]})
+    )
+    assert pipeline.conform(pd.DataFrame({"hour": [7.0, np.nan], "a": [1.0, 2.0]}))[
+        "hour"
+    ].to_list() == [7, None]
+    with pytest.raises(
+        ValueError,
+        match=r"fractional values in columns training read as integers: \['hour'\]",
+    ):
         pipeline.conform(pd.DataFrame({"hour": [1.5], "a": [1.0]}))
 
 
 def test_a_run_without_a_saved_feature_pipeline_is_refused(tmp_path):
     from alphapy.inference import load_run
+
     (tmp_path / "model").mkdir()
     (tmp_path / "model/manifest.json").write_text(json.dumps({"algorithms": ["LOGR"]}))
     with pytest.raises(FileNotFoundError, match="feature pipeline"):
@@ -356,17 +517,30 @@ def test_lofo_on_one_algorithm_scores_each_algorithm_with_its_own_columns(tmp_pa
     data = rows(1000, 3)
     for k in range(4):
         data[f"noise{k}"] = rng.normal(size=len(data))
-    config = tabular_config(["LGB", "LOGR"], lofo={"option": True, "algorithms": ["LGB"]},
-                            scaling={"option": True, "type": "minmax"},
-                            interactions={"option": False, "poly_degree": 2, "sampling_pct": 50},
-                            clustering={"option": False, "increment": 2, "maximum": 4, "minimum": 2},
-                            pca={"option": False, "increment": 1, "maximum": 3, "minimum": 2, "whiten": False})
+    config = tabular_config(
+        ["LGB", "LOGR"],
+        lofo={"option": True, "algorithms": ["LGB"]},
+        scaling={"option": True, "type": "minmax"},
+        interactions={"option": False, "poly_degree": 2, "sampling_pct": 50},
+        clustering={"option": False, "increment": 2, "maximum": 4, "minimum": 2},
+        pca={
+            "option": False,
+            "increment": 1,
+            "maximum": 3,
+            "minimum": 2,
+            "whiten": False,
+        },
+    )
     test_rows = data.iloc[750:]
     run = train(make_project(tmp_path / "lofo", config, data.iloc[:750], test_rows))
     feature_map = joblib.load(run / "model/feature_map.pkl")
     support = feature_map[("support_lofo", "LGB")]
-    assert ("support_lofo", "LOGR") not in feature_map and 0 < sum(support) < len(support)
-    lgb, logr = (joblib.load(run / f"model/estimators/{a}.pkl") for a in ("LGB", "LOGR"))
+    assert ("support_lofo", "LOGR") not in feature_map and 0 < sum(support) < len(
+        support
+    )
+    lgb, logr = (
+        joblib.load(run / f"model/estimators/{a}.pkl") for a in ("LGB", "LOGR")
+    )
     assert lgb.n_features_in_ == sum(support) < logr.n_features_in_
     assert_reproduces(score(run, tmp_path / "lofo/data/test.csv"), run, test_rows)
 
@@ -374,9 +548,12 @@ def test_lofo_on_one_algorithm_scores_each_algorithm_with_its_own_columns(tmp_pa
 def test_scipy_and_isomap_features_reproduce_the_test_probabilities(tmp_path):
     """After standard scaling some row values are negative, so the geometric mean is missing in every row; the
     column is kept (zero), not dropped, so the names stay aligned with the columns."""
-    config = tabular_config(["LGB", "LOGR"], scipy={"option": True},
-                            isomap={"option": True, "components": 2, "neighbors": 5},
-                            interactions={"option": False, "poly_degree": 2, "sampling_pct": 50})
+    config = tabular_config(
+        ["LGB", "LOGR"],
+        scipy={"option": True},
+        isomap={"option": True, "components": 2, "neighbors": 5},
+        interactions={"option": False, "poly_degree": 2, "sampling_pct": 50},
+    )
     test_rows = rows(200, 5, start="2022-06-19")
     run = train(make_project(tmp_path / "scipy", config, rows(600, 4), test_rows))
     names = json.loads((run / "model/manifest.json").read_text())["feature_names"]
@@ -393,9 +570,17 @@ def bars(seed):
         for t in range(1, 500):
             r[t] = -0.8 * r[t - 1] + 0.003 * rng.normal()
         close = 100 * np.exp(np.cumsum(r))
-        f = pd.DataFrame({"date": pd.date_range("2020-01-01", periods=500, freq="D").strftime("%Y-%m-%d"),
-                          "ticker": ticker, "close": close, "volume": rng.integers(1000, 2000, 500).astype(float),
-                          "noise": rng.normal(size=500)})
+        f = pd.DataFrame(
+            {
+                "date": pd.date_range("2020-01-01", periods=500, freq="D").strftime(
+                    "%Y-%m-%d"
+                ),
+                "ticker": ticker,
+                "close": close,
+                "volume": rng.integers(1000, 2000, 500).astype(float),
+                "noise": rng.normal(size=500),
+            }
+        )
         f["label"] = (f["close"].shift(-1) > f["close"]).astype(int)
         frames.append(f.iloc[:-1])
     return pd.concat(frames).sort_values(["date", "ticker"]).reset_index(drop=True)
@@ -405,31 +590,68 @@ def test_a_window_algorithm_scores_its_test_rows_as_training_did(tmp_path):
     pytest.importorskip("aeon")
     data = bars(0)
     cut = data["date"] >= "2021-01-01"
-    config = tabular_config(["LOGR", "MROCK"], counts={"option": False}, factors=[],
-                            interactions={"option": False, "poly_degree": 2, "sampling_pct": 50},
-                            clustering={"option": False, "increment": 2, "maximum": 4, "minimum": 2},
-                            pca={"option": False, "increment": 1, "maximum": 3, "minimum": 2, "whiten": False},
-                            numpy={"option": False}, log_transform={"option": False, "pvalue_level": 0.05})
+    config = tabular_config(
+        ["LOGR", "MROCK"],
+        counts={"option": False},
+        factors=[],
+        interactions={"option": False, "poly_degree": 2, "sampling_pct": 50},
+        clustering={"option": False, "increment": 2, "maximum": 4, "minimum": 2},
+        pca={
+            "option": False,
+            "increment": 1,
+            "maximum": 3,
+            "minimum": 2,
+            "whiten": False,
+        },
+        numpy={"option": False},
+        log_transform={"option": False, "pvalue_level": 0.05},
+    )
     config["data"]["drop"] = ["date", "ticker", "close", "volume"]
-    config["sequence"] = {"option": True, "group": "ticker", "order": "date", "channels": ["close", "volume"],
-                          "window": 12, "scale": {"close": "close", "volume": "mean"}}
+    config["sequence"] = {
+        "option": True,
+        "group": "ticker",
+        "order": "date",
+        "channels": ["close", "volume"],
+        "window": 12,
+        "scale": {"close": "close", "volume": "mean"},
+    }
     folder = make_project(tmp_path / "windows", config, data[~cut], data[cut])
     run = train(folder)
     test_rows = data[cut]
     with pytest.raises(AssertionError, match="have fewer than 11 earlier rows"):
-        score(run, folder / "data/test.csv")                        # no history: the first rows' windows are short
+        score(
+            run, folder / "data/test.csv"
+        )  # no history: the first rows' windows are short
     padded = score(run, folder / "data/test.csv", short=True)
-    assert not np.allclose(padded["MROCK"].to_numpy()[:2], score(run, folder / "data/test.csv",
-                                                                 history="tail")["MROCK"].to_numpy()[:2])
-    data[~cut].iloc[-100:].to_csv(folder / "late_training.csv", index=False)   # not after training's last rows
+    assert not np.allclose(
+        padded["MROCK"].to_numpy()[:2],
+        score(run, folder / "data/test.csv", history="tail")["MROCK"].to_numpy()[:2],
+    )
+    data[~cut].iloc[-100:].to_csv(
+        folder / "late_training.csv", index=False
+    )  # not after training's last rows
     with pytest.raises(AssertionError, match="have fewer than 11 earlier rows"):
         score(run, folder / "late_training.csv", history="follows")
     scores = score(run, folder / "data/test.csv", history="follows")
-    expected = pd.read_csv(run / "output/ranked_test.csv").set_index(["date", "ticker"]).sort_index()
-    scores = scores.set_axis(pd.MultiIndex.from_frame(test_rows[["date", "ticker"]])).sort_index()
+    expected = (
+        pd.read_csv(run / "output/ranked_test.csv")
+        .set_index(["date", "ticker"])
+        .sort_index()
+    )
+    scores = scores.set_axis(
+        pd.MultiIndex.from_frame(test_rows[["date", "ticker"]])
+    ).sort_index()
     for column in ("LOGR", "MROCK", "blend"):
-        assert np.allclose(scores[column], expected[f"prob_test_{column.lower()}"], **TIGHT), column
+        assert np.allclose(
+            scores[column], expected[f"prob_test_{column.lower()}"], **TIGHT
+        ), column
     run_alphapy(folder, "--predict", "--rundir", str(run))
-    predicted = pd.read_csv(run / "output/ranked_predict.csv").set_index(["date", "ticker"]).sort_index()
+    predicted = (
+        pd.read_csv(run / "output/ranked_predict.csv")
+        .set_index(["date", "ticker"])
+        .sort_index()
+    )
     for column in ("logr", "mrock", "blend"):
-        assert np.allclose(predicted[f"prob_test_{column}"], expected[f"prob_test_{column}"], **TIGHT), column
+        assert np.allclose(
+            predicted[f"prob_test_{column}"], expected[f"prob_test_{column}"], **TIGHT
+        ), column

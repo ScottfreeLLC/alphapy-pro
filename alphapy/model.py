@@ -26,72 +26,80 @@
 # Suppress Warnings
 #
 
+import warnings
+
 import pandas as pd
 import polars as pl
 from sklearn.exceptions import ConvergenceWarning
-import warnings
-warnings.simplefilter(action='ignore', category=DeprecationWarning)
-warnings.simplefilter(action='ignore', category=FutureWarning)
-warnings.simplefilter(action='ignore', category=pd.errors.PerformanceWarning)
-warnings.simplefilter(action='ignore', category=ConvergenceWarning)
+
+warnings.simplefilter(action="ignore", category=DeprecationWarning)
+warnings.simplefilter(action="ignore", category=FutureWarning)
+warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+warnings.simplefilter(action="ignore", category=ConvergenceWarning)
 
 
 #
 # Imports
 #
 
-from alphapy.estimators import worker_jobs
-from alphapy.estimators import scorers
-from alphapy.estimators import xgb_score_map
-from alphapy.features import feature_scorers
-from alphapy.frame import write_frame
-from alphapy.globals import Encoders
-from alphapy.globals import ModelType
-from alphapy.globals import Objective
-from alphapy.globals import Partition, datasets
-from alphapy.globals import PSEP, SSEP, USEP
-from alphapy.globals import Scalers
-
-from copy import copy
-from datetime import datetime
 import importlib.metadata
-import joblib
 import json
-
 import logging
 import os
+import sys
+from copy import copy
+from datetime import datetime
+
+import joblib
 import numpy as np
+import yaml
 from scipy import stats
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.metrics import accuracy_score
-from sklearn.metrics import auc
-from sklearn.metrics import average_precision_score
-from sklearn.metrics import balanced_accuracy_score
-from sklearn.metrics import brier_score_loss
-from sklearn.metrics import cohen_kappa_score
-from sklearn.metrics import confusion_matrix
-from sklearn.metrics import dcg_score
-from sklearn.metrics import explained_variance_score
-from sklearn.metrics import f1_score
-from sklearn.metrics import log_loss
-from sklearn.metrics import matthews_corrcoef
-from sklearn.metrics import mean_absolute_error
-from sklearn.metrics import mean_absolute_percentage_error
-from sklearn.metrics import mean_squared_error
-from sklearn.metrics import median_absolute_error
-from sklearn.metrics import ndcg_score
-from sklearn.metrics import precision_score
-from sklearn.metrics import r2_score
-from sklearn.metrics import recall_score
-from sklearn.metrics import roc_curve
-from sklearn.model_selection import cross_val_score
-from sklearn.model_selection import KFold
-from sklearn.model_selection import StratifiedKFold
-from sklearn.model_selection import train_test_split
-import sys
+from sklearn.metrics import (
+    accuracy_score,
+    auc,
+    average_precision_score,
+    balanced_accuracy_score,
+    brier_score_loss,
+    cohen_kappa_score,
+    confusion_matrix,
+    dcg_score,
+    explained_variance_score,
+    f1_score,
+    log_loss,
+    matthews_corrcoef,
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    mean_squared_error,
+    median_absolute_error,
+    ndcg_score,
+    precision_score,
+    r2_score,
+    recall_score,
+    roc_curve,
+)
+from sklearn.model_selection import (
+    KFold,
+    StratifiedKFold,
+    cross_val_score,
+    train_test_split,
+)
 from venn_abers import VennAbersCalibrator
-import yaml
 
+from alphapy.estimators import scorers, worker_jobs, xgb_score_map
+from alphapy.features import feature_scorers
+from alphapy.frame import write_frame
+from alphapy.globals import (
+    PSEP,
+    SSEP,
+    USEP,
+    Encoders,
+    ModelType,
+    Objective,
+    Partition,
+    Scalers,
+    datasets,
+)
 
 #
 # Initialize logger
@@ -106,6 +114,7 @@ logger = logging.getLogger(__name__)
 # model unifies algorithms and we use hasattr to list the available attrs for each
 # algorithm so users can query an algorithm and get the list of attributes
 #
+
 
 class Model:
     """Create a new model.
@@ -167,8 +176,7 @@ class Model:
 
     # __init__
 
-    def __init__(self,
-                 specs):
+    def __init__(self, specs):
         # specifications
         self.specs = specs
         # data in memory
@@ -190,7 +198,7 @@ class Model:
         self.test_file = datasets[Partition.test]
         # algorithms
         try:
-            self.algolist = self.specs['algorithms']
+            self.algolist = self.specs["algorithms"]
         except:
             raise KeyError("Model specs must include the key: algorithms")
         self.best_algo = None
@@ -202,7 +210,9 @@ class Model:
         self.feature_map = {}
         # Key: (algorithm)
         self.estimators = {}
-        self.uncalibrated = {}      # the full fit of a calibrated algorithm, for explanations
+        self.uncalibrated = (
+            {}
+        )  # the full fit of a calibrated algorithm, for explanations
         self.importances = {}
         self.coefs = {}
         self.support = {}
@@ -229,7 +239,8 @@ class Model:
 # Function get_model_config
 #
 
-def get_model_config(directory='.'):
+
+def get_model_config(directory="."):
     r"""Read in the configuration file for AlphaPy.
 
     Parameters
@@ -255,8 +266,8 @@ def get_model_config(directory='.'):
 
     # Read the configuration file
 
-    full_path = SSEP.join([directory, 'config', 'model.yml'])
-    with open(full_path, 'r') as ymlfile:
+    full_path = SSEP.join([directory, "config", "model.yml"])
+    with open(full_path, "r") as ymlfile:
         cfg = yaml.safe_load(ymlfile)
 
     # Store configuration parameters in dictionary
@@ -265,152 +276,157 @@ def get_model_config(directory='.'):
 
     # Section: project [this section must be first]
 
-    project_section = cfg['project']
-    specs['directory'] = project_section['directory']
-    specs['extension'] = project_section['file_extension']
-    specs['live_results'] = project_section['live_results']
-    specs['submission_file'] = project_section['submission_file']
-    specs['submit_probas'] = project_section['submit_probas']
+    project_section = cfg["project"]
+    specs["directory"] = project_section["directory"]
+    specs["extension"] = project_section["file_extension"]
+    specs["live_results"] = project_section["live_results"]
+    specs["submission_file"] = project_section["submission_file"]
+    specs["submit_probas"] = project_section["submit_probas"]
 
     # Section: data
 
-    data_section = cfg['data']
-    specs['drop'] = data_section['drop']
-    specs['features'] = data_section['features']
-    specs['sentinel'] = data_section['sentinel']
-    specs['separator'] = data_section['separator']
-    specs['shuffle'] = data_section['shuffle']
-    specs['split'] = data_section['split']
+    data_section = cfg["data"]
+    specs["drop"] = data_section["drop"]
+    specs["features"] = data_section["features"]
+    specs["sentinel"] = data_section["sentinel"]
+    specs["separator"] = data_section["separator"]
+    specs["shuffle"] = data_section["shuffle"]
+    specs["split"] = data_section["split"]
 
     # Section: features
 
     # clustering
-    features_section = cfg['features']
-    specs['clustering'] = features_section['clustering']['option']
-    specs['cluster_min'] = features_section['clustering']['minimum']
-    specs['cluster_max'] = features_section['clustering']['maximum']
-    specs['cluster_inc'] = features_section['clustering']['increment']
+    features_section = cfg["features"]
+    specs["clustering"] = features_section["clustering"]["option"]
+    specs["cluster_min"] = features_section["clustering"]["minimum"]
+    specs["cluster_max"] = features_section["clustering"]["maximum"]
+    specs["cluster_inc"] = features_section["clustering"]["increment"]
     # counts
-    specs['counts'] = features_section['counts']['option']
+    specs["counts"] = features_section["counts"]["option"]
     # encoding
-    specs['rounding'] = features_section['encoding']['rounding']
+    specs["rounding"] = features_section["encoding"]["rounding"]
     # determine whether or not encoder is valid
     encoders = {x.name: x.value for x in Encoders}
-    encoder = features_section['encoding']['type']
+    encoder = features_section["encoding"]["type"]
     if encoder in encoders:
-        specs['encoder'] = Encoders(encoders[encoder])
+        specs["encoder"] = Encoders(encoders[encoder])
     else:
         raise ValueError("model.yml features:encoding:type %s unrecognized" % encoder)
     # factors
-    specs['factors'] = features_section['factors']
+    specs["factors"] = features_section["factors"]
     # interactions
-    specs['interactions'] = features_section['interactions']['option']
-    specs['isample_pct'] = features_section['interactions']['sampling_pct']
-    specs['poly_degree'] = features_section['interactions']['poly_degree']
+    specs["interactions"] = features_section["interactions"]["option"]
+    specs["isample_pct"] = features_section["interactions"]["sampling_pct"]
+    specs["poly_degree"] = features_section["interactions"]["poly_degree"]
     # isomap
-    specs['isomap'] = features_section['isomap']['option']
-    specs['iso_components'] = features_section['isomap']['components']
-    specs['iso_neighbors'] = features_section['isomap']['neighbors']
+    specs["isomap"] = features_section["isomap"]["option"]
+    specs["iso_components"] = features_section["isomap"]["components"]
+    specs["iso_neighbors"] = features_section["isomap"]["neighbors"]
     # LOFO
-    specs['fs_lofo'] = features_section['lofo']['option']
-    specs['fs_lofo_algorithms'] = features_section['lofo'].get('algorithms', [])
+    specs["fs_lofo"] = features_section["lofo"]["option"]
+    specs["fs_lofo_algorithms"] = features_section["lofo"].get("algorithms", [])
     # log transformation
-    specs['log_transform'] = features_section['log_transform']['option']
-    specs['pvalue_level'] = features_section['log_transform']['pvalue_level']
+    specs["log_transform"] = features_section["log_transform"]["option"]
+    specs["pvalue_level"] = features_section["log_transform"]["pvalue_level"]
     # low-variance features
-    specs['lv_remove'] = features_section['variance']['option']
-    specs['lv_threshold'] = features_section['variance']['threshold']
+    specs["lv_remove"] = features_section["variance"]["option"]
+    specs["lv_threshold"] = features_section["variance"]["threshold"]
     # NumPy
-    specs['numpy'] = features_section['numpy']['option']
+    specs["numpy"] = features_section["numpy"]["option"]
     # pca
-    specs['pca'] = features_section['pca']['option']
-    specs['pca_min'] = features_section['pca']['minimum']
-    specs['pca_max'] = features_section['pca']['maximum']
-    specs['pca_inc'] = features_section['pca']['increment']
-    specs['pca_whiten'] = features_section['pca']['whiten']
+    specs["pca"] = features_section["pca"]["option"]
+    specs["pca_min"] = features_section["pca"]["minimum"]
+    specs["pca_max"] = features_section["pca"]["maximum"]
+    specs["pca_inc"] = features_section["pca"]["increment"]
+    specs["pca_whiten"] = features_section["pca"]["whiten"]
     # Scaling
-    specs['scaler_option'] = features_section['scaling']['option']
+    specs["scaler_option"] = features_section["scaling"]["option"]
     # determine whether or not scaling type is valid
     scaler_types = {x.name: x.value for x in Scalers}
-    scaler_type = features_section['scaling']['type']
+    scaler_type = features_section["scaling"]["type"]
     if scaler_type in scaler_types:
-        specs['scaler_type'] = Scalers(scaler_types[scaler_type])
+        specs["scaler_type"] = Scalers(scaler_types[scaler_type])
     else:
-        raise ValueError("model.yml features:scaling:type %s unrecognized" % scaler_type)
+        raise ValueError(
+            "model.yml features:scaling:type %s unrecognized" % scaler_type
+        )
     # SciPy
-    specs['scipy'] = features_section['scipy']['option']
+    specs["scipy"] = features_section["scipy"]["option"]
     # text
-    specs['ngrams_max'] = features_section['text']['ngrams']
-    specs['vectorize'] = features_section['text']['vectorize']
+    specs["ngrams_max"] = features_section["text"]["ngrams"]
+    specs["vectorize"] = features_section["text"]["vectorize"]
     # t-sne
-    specs['tsne'] = features_section['tsne']['option']
-    specs['tsne_components'] = features_section['tsne']['components']
-    specs['tsne_learn_rate'] = features_section['tsne']['learning_rate']
-    specs['tsne_perplexity'] = features_section['tsne']['perplexity']
+    specs["tsne"] = features_section["tsne"]["option"]
+    specs["tsne_components"] = features_section["tsne"]["components"]
+    specs["tsne_learn_rate"] = features_section["tsne"]["learning_rate"]
+    specs["tsne_perplexity"] = features_section["tsne"]["perplexity"]
     # univariate
-    specs['fs_univariate'] = features_section['univariate']['option']
-    specs['fs_uni_pct'] = features_section['univariate']['percentage']
-    specs['fs_uni_grid'] = features_section['univariate']['uni_grid']
-    score_func = features_section['univariate']['score_func']
+    specs["fs_univariate"] = features_section["univariate"]["option"]
+    specs["fs_uni_pct"] = features_section["univariate"]["percentage"]
+    specs["fs_uni_grid"] = features_section["univariate"]["uni_grid"]
+    score_func = features_section["univariate"]["score_func"]
     if score_func in feature_scorers:
-        specs['fs_uni_score_func'] = feature_scorers[score_func]
+        specs["fs_uni_score_func"] = feature_scorers[score_func]
     else:
-        raise ValueError("model.yml features:univariate:score_func %s unrecognized" %
-                         score_func)
+        raise ValueError(
+            "model.yml features:univariate:score_func %s unrecognized" % score_func
+        )
 
     # Section: model
 
-    model_section = cfg['model']
-    specs['algorithms'] = model_section['algorithms']
-    specs['cv_folds'] = model_section['cv_folds']
+    model_section = cfg["model"]
+    specs["algorithms"] = model_section["algorithms"]
+    specs["cv_folds"] = model_section["cv_folds"]
     # optional: time-ordered folds over a block column (for example a date), with an embargo in blocks
-    cv_blocks = model_section.get('cv_time_blocks') or {}
-    specs['cv_blocks_column'] = cv_blocks.get('column') if cv_blocks.get('option') else None
-    specs['cv_blocks_embargo'] = int(cv_blocks.get('embargo', 1))
+    cv_blocks = model_section.get("cv_time_blocks") or {}
+    specs["cv_blocks_column"] = (
+        cv_blocks.get("column") if cv_blocks.get("option") else None
+    )
+    specs["cv_blocks_embargo"] = int(cv_blocks.get("embargo", 1))
     # determine whether or not model type is valid
     model_types = {x.name: x.value for x in ModelType}
-    model_type = model_section['type']
+    model_type = model_section["type"]
     if model_type in model_types:
-        specs['model_type'] = ModelType(model_types[model_type])
+        specs["model_type"] = ModelType(model_types[model_type])
     else:
         raise ValueError("model.yml model:type %s unrecognized" % model_type)
     # end of model type
-    specs['n_estimators'] = model_section['estimators']
-    specs['scorer'] = model_section['scoring_function']
+    specs["n_estimators"] = model_section["estimators"]
+    specs["scorer"] = model_section["scoring_function"]
     # calibration
-    specs['calibration'] = model_section['calibration']['option']
-    specs['cal_type'] = model_section['calibration']['type']
+    specs["calibration"] = model_section["calibration"]["option"]
+    specs["cal_type"] = model_section["calibration"]["type"]
     # grid search / optuna
-    grid_search_cfg = model_section.get('grid_search', {})
+    grid_search_cfg = model_section.get("grid_search", {})
     if isinstance(grid_search_cfg, bool):
-        specs['grid_search'] = grid_search_cfg
+        specs["grid_search"] = grid_search_cfg
     else:
-        specs['grid_search'] = grid_search_cfg.get('option', False)
-    specs['optuna_trials'] = model_section.get('optuna_trials', 100)
-    specs['optuna_timeout'] = model_section.get('optuna_timeout', None)
+        specs["grid_search"] = grid_search_cfg.get("option", False)
+    specs["optuna_trials"] = model_section.get("optuna_trials", 100)
+    specs["optuna_timeout"] = model_section.get("optuna_timeout", None)
     # ranking
-    specs['rank_group_id'] = model_section['ranking']['group_id']
-    specs['rank_group_size'] = model_section['ranking']['group_size']
+    specs["rank_group_id"] = model_section["ranking"]["group_id"]
+    specs["rank_group_size"] = model_section["ranking"]["group_size"]
     # rfe
-    specs['rfe'] = model_section['rfe']['option']
-    specs['rfe_step'] = model_section['rfe']['step']
+    specs["rfe"] = model_section["rfe"]["option"]
+    specs["rfe_step"] = model_section["rfe"]["step"]
     # target
-    specs['target'] = model_section['target']
+    specs["target"] = model_section["target"]
     # time series
-    specs['ts_option'] = model_section['time_series']['option']
-    specs['ts_date_index'] = model_section['time_series']['date_index']
-    specs['ts_forecast'] = model_section['time_series']['forecast']
-    specs['ts_n_lags'] = model_section['time_series']['n_lags']
-    specs['ts_group_id'] = model_section['time_series']['group_id']
-    specs['ts_leaders'] = model_section['time_series']['leaders']
-    if specs['ts_option'] and specs['shuffle']:
+    specs["ts_option"] = model_section["time_series"]["option"]
+    specs["ts_date_index"] = model_section["time_series"]["date_index"]
+    specs["ts_forecast"] = model_section["time_series"]["forecast"]
+    specs["ts_n_lags"] = model_section["time_series"]["n_lags"]
+    specs["ts_group_id"] = model_section["time_series"]["group_id"]
+    specs["ts_leaders"] = model_section["time_series"]["leaders"]
+    if specs["ts_option"] and specs["shuffle"]:
         logger.info("Time Series is enabled, turning off Shuffling")
-        specs['shuffle'] = False
+        specs["shuffle"] = False
 
     # Section: pipeline
 
-    pipeline_section = cfg['pipeline']
-    n_jobs_cfg = pipeline_section['number_jobs']
+    pipeline_section = cfg["pipeline"]
+    n_jobs_cfg = pipeline_section["number_jobs"]
     if n_jobs_cfg == -1:
         # Auto-detect: use half of available CPUs to leave room for nested parallelism
         cpu_count = os.cpu_count() or 4
@@ -418,124 +434,124 @@ def get_model_config(directory='.'):
         logger.info("Auto-detected %d CPUs, using n_jobs=%d", cpu_count, n_jobs)
     else:
         n_jobs = n_jobs_cfg
-    specs['n_jobs'] = n_jobs
-    specs['seed'] = pipeline_section['seed']
-    specs['verbosity'] = pipeline_section['verbosity']
+    specs["n_jobs"] = n_jobs
+    specs["seed"] = pipeline_section["seed"]
+    specs["verbosity"] = pipeline_section["verbosity"]
 
     # Section: plots
 
-    plots_section = cfg['plots']
-    specs['calibration_plot'] = plots_section['calibration']
-    specs['confusion_matrix'] = plots_section['confusion_matrix']
-    specs['importances'] = plots_section['importances']
-    specs['learning_curve'] = plots_section['learning_curve']
-    specs['roc_curve'] = plots_section['roc_curve']
-    specs['shap'] = plots_section.get('shap', False)
+    plots_section = cfg["plots"]
+    specs["calibration_plot"] = plots_section["calibration"]
+    specs["confusion_matrix"] = plots_section["confusion_matrix"]
+    specs["importances"] = plots_section["importances"]
+    specs["learning_curve"] = plots_section["learning_curve"]
+    specs["roc_curve"] = plots_section["roc_curve"]
+    specs["shap"] = plots_section.get("shap", False)
 
     # Section: sequence (optional): raw windows for algorithms that learn their own features
 
-    sequence_section = cfg.get('sequence') or {}
-    specs['sequence'] = sequence_section if sequence_section.get('option') else None
-    specs['shap_samples'] = plots_section.get('shap_samples', 2000)
+    sequence_section = cfg.get("sequence") or {}
+    specs["sequence"] = sequence_section if sequence_section.get("option") else None
+    specs["shap_samples"] = plots_section.get("shap_samples", 2000)
 
     # Section: transforms
 
     try:
-        specs['transforms'] = cfg['transforms']
+        specs["transforms"] = cfg["transforms"]
     except:
-        specs['transforms'] = None
+        specs["transforms"] = None
         logger.info("No transforms Found")
 
     # Section: xgboost
 
-    specs['esr'] = cfg['xgboost']['stopping_rounds']
+    specs["esr"] = cfg["xgboost"]["stopping_rounds"]
 
     # Log the configuration parameters
 
-    logger.info('MODEL PARAMETERS:')
-    logger.info('algorithms        = %s', specs['algorithms'])
-    logger.info('calibration       = %r', specs['calibration'])
-    logger.info('cal_type          = %s', specs['cal_type'])
-    logger.info('calibration_plot  = %r', specs['calibration'])
-    logger.info('clustering        = %r', specs['clustering'])
-    logger.info('cluster_inc       = %d', specs['cluster_inc'])
-    logger.info('cluster_max       = %d', specs['cluster_max'])
-    logger.info('cluster_min       = %d', specs['cluster_min'])
-    logger.info('confusion_matrix  = %r', specs['confusion_matrix'])
-    logger.info('counts            = %r', specs['counts'])
-    logger.info('cv_folds          = %d', specs['cv_folds'])
-    logger.info('directory         = %s', specs['directory'])
-    logger.info('extension         = %s', specs['extension'])
-    logger.info('drop              = %s', specs['drop'])
-    logger.info('encoder           = %r', specs['encoder'])
-    logger.info('esr               = %d', specs['esr'])
-    logger.info('factors           = %s', specs['factors'])
-    logger.info('features [X]      = %s', specs['features'])
-    logger.info('fs_lofo           = %r', specs['fs_lofo'])
-    logger.info('fs_lofo_algorithms= %r', specs['fs_lofo_algorithms'])
-    logger.info('fs_univariate     = %r', specs['fs_univariate'])
-    logger.info('fs_uni_grid       = %s', specs['fs_uni_grid'])
-    logger.info('fs_uni_pct        = %d', specs['fs_uni_pct'])
-    logger.info('fs_uni_score_func = %s', specs['fs_uni_score_func'])
-    logger.info('grid_search       = %r', specs['grid_search'])
-    logger.info('optuna_trials     = %d', specs['optuna_trials'])
-    logger.info('optuna_timeout    = %s', specs['optuna_timeout'])
-    logger.info('importances       = %r', specs['importances'])
-    logger.info('interactions      = %r', specs['interactions'])
-    logger.info('isomap            = %r', specs['isomap'])
-    logger.info('iso_components    = %d', specs['iso_components'])
-    logger.info('iso_neighbors     = %d', specs['iso_neighbors'])
-    logger.info('isample_pct       = %d', specs['isample_pct'])
-    logger.info('learning_curve    = %r', specs['learning_curve'])
-    logger.info('live_results      = %r', specs['live_results'])
-    logger.info('log_transform     = %r', specs['log_transform'])
-    logger.info('lv_remove         = %r', specs['lv_remove'])
-    logger.info('lv_threshold      = %f', specs['lv_threshold'])
-    logger.info('model_type        = %r', specs['model_type'])
-    logger.info('n_estimators      = %d', specs['n_estimators'])
-    logger.info('n_jobs            = %d', specs['n_jobs'])
-    logger.info('ngrams_max        = %d', specs['ngrams_max'])
-    logger.info('numpy             = %r', specs['numpy'])
-    logger.info('pca               = %r', specs['pca'])
-    logger.info('pca_inc           = %d', specs['pca_inc'])
-    logger.info('pca_max           = %d', specs['pca_max'])
-    logger.info('pca_min           = %d', specs['pca_min'])
-    logger.info('pca_whiten        = %r', specs['pca_whiten'])
-    logger.info('poly_degree       = %d', specs['poly_degree'])
-    logger.info('pvalue_level      = %f', specs['pvalue_level'])
-    logger.info('rank_group_id     = %s', specs['rank_group_id'])
-    logger.info('rank_group_size   = %s', specs['rank_group_size'])
-    logger.info('rfe               = %r', specs['rfe'])
-    logger.info('rfe_step          = %d', specs['rfe_step'])
-    logger.info('roc_curve         = %r', specs['roc_curve'])
-    logger.info('shap              = %r', specs['shap'])
-    logger.info('sequence          = %r', specs['sequence'])
-    logger.info('rounding          = %d', specs['rounding'])
-    logger.info('scaler_option     = %r', specs['scaler_option'])
-    logger.info('scaler_type       = %r', specs['scaler_type'])
-    logger.info('scipy             = %r', specs['scipy'])
-    logger.info('scorer            = %s', specs['scorer'])
-    logger.info('seed              = %d', specs['seed'])
-    logger.info('sentinel          = %d', specs['sentinel'])
-    logger.info('separator         = %s', specs['separator'])
-    logger.info('shuffle           = %r', specs['shuffle'])
-    logger.info('split             = %f', specs['split'])
-    logger.info('submission_file   = %s', specs['submission_file'])
-    logger.info('submit_probas     = %r', specs['submit_probas'])
-    logger.info('target [y]        = %s', specs['target'])
-    logger.info('transforms        = %s', specs['transforms'])
-    logger.info('ts_option         = %r', specs['ts_option'])
-    logger.info('ts_date_index     = %s', specs['ts_date_index'])
-    logger.info('ts_forecast       = %d', specs['ts_forecast'])
-    logger.info('ts_n_lags         = %d', specs['ts_n_lags'])
-    logger.info('ts_group_id       = %s', specs['ts_group_id'])
-    logger.info('ts_leaders        = %s', specs['ts_leaders'])
-    logger.info('tsne              = %r', specs['tsne'])
-    logger.info('tsne_components   = %d', specs['tsne_components'])
-    logger.info('tsne_learn_rate   = %f', specs['tsne_learn_rate'])
-    logger.info('tsne_perplexity   = %f', specs['tsne_perplexity'])
-    logger.info('vectorize         = %r', specs['vectorize'])
-    logger.info('verbosity         = %d', specs['verbosity'])
+    logger.info("MODEL PARAMETERS:")
+    logger.info("algorithms        = %s", specs["algorithms"])
+    logger.info("calibration       = %r", specs["calibration"])
+    logger.info("cal_type          = %s", specs["cal_type"])
+    logger.info("calibration_plot  = %r", specs["calibration"])
+    logger.info("clustering        = %r", specs["clustering"])
+    logger.info("cluster_inc       = %d", specs["cluster_inc"])
+    logger.info("cluster_max       = %d", specs["cluster_max"])
+    logger.info("cluster_min       = %d", specs["cluster_min"])
+    logger.info("confusion_matrix  = %r", specs["confusion_matrix"])
+    logger.info("counts            = %r", specs["counts"])
+    logger.info("cv_folds          = %d", specs["cv_folds"])
+    logger.info("directory         = %s", specs["directory"])
+    logger.info("extension         = %s", specs["extension"])
+    logger.info("drop              = %s", specs["drop"])
+    logger.info("encoder           = %r", specs["encoder"])
+    logger.info("esr               = %d", specs["esr"])
+    logger.info("factors           = %s", specs["factors"])
+    logger.info("features [X]      = %s", specs["features"])
+    logger.info("fs_lofo           = %r", specs["fs_lofo"])
+    logger.info("fs_lofo_algorithms= %r", specs["fs_lofo_algorithms"])
+    logger.info("fs_univariate     = %r", specs["fs_univariate"])
+    logger.info("fs_uni_grid       = %s", specs["fs_uni_grid"])
+    logger.info("fs_uni_pct        = %d", specs["fs_uni_pct"])
+    logger.info("fs_uni_score_func = %s", specs["fs_uni_score_func"])
+    logger.info("grid_search       = %r", specs["grid_search"])
+    logger.info("optuna_trials     = %d", specs["optuna_trials"])
+    logger.info("optuna_timeout    = %s", specs["optuna_timeout"])
+    logger.info("importances       = %r", specs["importances"])
+    logger.info("interactions      = %r", specs["interactions"])
+    logger.info("isomap            = %r", specs["isomap"])
+    logger.info("iso_components    = %d", specs["iso_components"])
+    logger.info("iso_neighbors     = %d", specs["iso_neighbors"])
+    logger.info("isample_pct       = %d", specs["isample_pct"])
+    logger.info("learning_curve    = %r", specs["learning_curve"])
+    logger.info("live_results      = %r", specs["live_results"])
+    logger.info("log_transform     = %r", specs["log_transform"])
+    logger.info("lv_remove         = %r", specs["lv_remove"])
+    logger.info("lv_threshold      = %f", specs["lv_threshold"])
+    logger.info("model_type        = %r", specs["model_type"])
+    logger.info("n_estimators      = %d", specs["n_estimators"])
+    logger.info("n_jobs            = %d", specs["n_jobs"])
+    logger.info("ngrams_max        = %d", specs["ngrams_max"])
+    logger.info("numpy             = %r", specs["numpy"])
+    logger.info("pca               = %r", specs["pca"])
+    logger.info("pca_inc           = %d", specs["pca_inc"])
+    logger.info("pca_max           = %d", specs["pca_max"])
+    logger.info("pca_min           = %d", specs["pca_min"])
+    logger.info("pca_whiten        = %r", specs["pca_whiten"])
+    logger.info("poly_degree       = %d", specs["poly_degree"])
+    logger.info("pvalue_level      = %f", specs["pvalue_level"])
+    logger.info("rank_group_id     = %s", specs["rank_group_id"])
+    logger.info("rank_group_size   = %s", specs["rank_group_size"])
+    logger.info("rfe               = %r", specs["rfe"])
+    logger.info("rfe_step          = %d", specs["rfe_step"])
+    logger.info("roc_curve         = %r", specs["roc_curve"])
+    logger.info("shap              = %r", specs["shap"])
+    logger.info("sequence          = %r", specs["sequence"])
+    logger.info("rounding          = %d", specs["rounding"])
+    logger.info("scaler_option     = %r", specs["scaler_option"])
+    logger.info("scaler_type       = %r", specs["scaler_type"])
+    logger.info("scipy             = %r", specs["scipy"])
+    logger.info("scorer            = %s", specs["scorer"])
+    logger.info("seed              = %d", specs["seed"])
+    logger.info("sentinel          = %d", specs["sentinel"])
+    logger.info("separator         = %s", specs["separator"])
+    logger.info("shuffle           = %r", specs["shuffle"])
+    logger.info("split             = %f", specs["split"])
+    logger.info("submission_file   = %s", specs["submission_file"])
+    logger.info("submit_probas     = %r", specs["submit_probas"])
+    logger.info("target [y]        = %s", specs["target"])
+    logger.info("transforms        = %s", specs["transforms"])
+    logger.info("ts_option         = %r", specs["ts_option"])
+    logger.info("ts_date_index     = %s", specs["ts_date_index"])
+    logger.info("ts_forecast       = %d", specs["ts_forecast"])
+    logger.info("ts_n_lags         = %d", specs["ts_n_lags"])
+    logger.info("ts_group_id       = %s", specs["ts_group_id"])
+    logger.info("ts_leaders        = %s", specs["ts_leaders"])
+    logger.info("tsne              = %r", specs["tsne"])
+    logger.info("tsne_components   = %d", specs["tsne_components"])
+    logger.info("tsne_learn_rate   = %f", specs["tsne_learn_rate"])
+    logger.info("tsne_perplexity   = %f", specs["tsne_perplexity"])
+    logger.info("vectorize         = %r", specs["vectorize"])
+    logger.info("verbosity         = %d", specs["verbosity"])
 
     # Specifications to create the model
     return cfg, specs
@@ -544,6 +560,7 @@ def get_model_config(directory='.'):
 #
 # Function save_predictor
 #
+
 
 def save_predictor(model, tag):
     r"""Save the model predictor to the run directory.
@@ -564,21 +581,21 @@ def save_predictor(model, tag):
     logger.info("Saving Model Predictor")
 
     # Extract model parameters.
-    run_dir = model.specs['run_dir']
+    run_dir = model.specs["run_dir"]
 
     # Get the best predictor
     predictor = model.estimators[tag]
 
     # Save model object
 
-    if 'KERAS' in model.best_algo:
-        filename = PSEP.join(['model', 'h5'])
-        full_path = SSEP.join([run_dir, 'model', filename])
+    if "KERAS" in model.best_algo:
+        filename = PSEP.join(["model", "h5"])
+        full_path = SSEP.join([run_dir, "model", filename])
         logger.info("Writing model predictor to %s", full_path)
         predictor.model.save(full_path)
     else:
-        filename = PSEP.join(['model', 'pkl'])
-        full_path = SSEP.join([run_dir, 'model', filename])
+        filename = PSEP.join(["model", "pkl"])
+        full_path = SSEP.join([run_dir, "model", filename])
         logger.info("Writing model predictor to %s", full_path)
         joblib.dump(predictor, full_path)
 
@@ -586,6 +603,7 @@ def save_predictor(model, tag):
 #
 # Function save_estimators
 #
+
 
 def save_estimators(model):
     r"""Save every fitted algorithm and a manifest beside ``model.pkl``.
@@ -595,34 +613,41 @@ def save_estimators(model):
     their probabilities, ``predict_blend``), the best algorithm, and what a later scoring needs to line up columns.
     ``model.pkl`` and ``feature_map.pkl`` are unchanged.
     """
-    run_dir = model.specs['run_dir']
-    folder = SSEP.join([run_dir, 'model', 'estimators'])
+    run_dir = model.specs["run_dir"]
+    folder = SSEP.join([run_dir, "model", "estimators"])
     os.makedirs(folder, exist_ok=True)
     for algo in model.algolist:
-        path = SSEP.join([folder, PSEP.join([algo, 'pkl'])])
+        path = SSEP.join([folder, PSEP.join([algo, "pkl"])])
         logger.info("Writing %s estimator to %s", algo, path)
         joblib.dump(model.estimators[algo], path)
     manifest = {
         "alphapy_version": alphapy_version(),
         "libraries": library_versions(),
-        "model_type": str(model.specs['model_type']),
-        "target": model.specs['target'],
+        "model_type": str(model.specs["model_type"]),
+        "target": model.specs["target"],
         "algorithms": list(model.algolist),
         "blend": list(model.algolist) if len(model.algolist) > 1 else [],
         "best_algorithm": model.best_algo,
         "feature_names": [str(f) for f in (model.feature_names or [])],
-        "feature_names_by_algorithm": {algo: [str(f) for f in model.fnames_algo.get(algo, [])]
-                                       for algo in model.algolist},
-        "rfe_support": {algo: [bool(x) for x in model.support[algo]]
-                        for algo in model.algolist if model.support.get(algo) is not None},
-        "n_tabular": model.specs.get('n_tabular'),
-        "window_names": [str(f) for f in (getattr(model, 'window_names', None) or [])],
-        "sequence": model.specs.get('sequence'),
-        "calibration": {"option": bool(model.specs.get('calibration')),
-                        "type": str(model.specs.get('cal_type'))},
+        "feature_names_by_algorithm": {
+            algo: [str(f) for f in model.fnames_algo.get(algo, [])]
+            for algo in model.algolist
+        },
+        "rfe_support": {
+            algo: [bool(x) for x in model.support[algo]]
+            for algo in model.algolist
+            if model.support.get(algo) is not None
+        },
+        "n_tabular": model.specs.get("n_tabular"),
+        "window_names": [str(f) for f in (getattr(model, "window_names", None) or [])],
+        "sequence": model.specs.get("sequence"),
+        "calibration": {
+            "option": bool(model.specs.get("calibration")),
+            "type": str(model.specs.get("cal_type")),
+        },
     }
-    path = SSEP.join([run_dir, 'model', 'manifest.json'])
-    with open(path, 'w') as f:
+    path = SSEP.join([run_dir, "model", "manifest.json"])
+    with open(path, "w") as f:
         json.dump(manifest, f, indent=1, default=str)
     logger.info("Writing run manifest to %s", path)
 
@@ -631,12 +656,14 @@ def save_estimators(model):
 # Function save_feature_pipeline
 #
 
+
 def save_feature_pipeline(model):
     r"""Save the run's fitted feature pipeline (``alphapy.features.FeaturePipeline``) to
     ``model/feature_pipeline.pkl``: every feature step as fitted on the training rows, which ``alphapy.inference``
     applies to new rows exactly as training applied it to its test rows. With the ``sequence`` section on, it also
-    holds each group's last training rows, the history training gave its test rows' windows."""
-    path = SSEP.join([model.specs['run_dir'], 'model', 'feature_pipeline.pkl'])
+    holds each group's last training rows, the history training gave its test rows' windows.
+    """
+    path = SSEP.join([model.specs["run_dir"], "model", "feature_pipeline.pkl"])
     logger.info("Writing feature pipeline to %s", path)
     joblib.dump(model.feature_pipeline, path)
 
@@ -644,7 +671,17 @@ def save_feature_pipeline(model):
 def library_versions():
     """Versions of the libraries whose objects the run pickles (pickles are not portable across versions)."""
     versions = {}
-    for name in ("scikit-learn", "numpy", "scipy", "pandas", "polars", "lightgbm", "xgboost", "catboost", "torch"):
+    for name in (
+        "scikit-learn",
+        "numpy",
+        "scipy",
+        "pandas",
+        "polars",
+        "lightgbm",
+        "xgboost",
+        "catboost",
+        "torch",
+    ):
         try:
             versions[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
@@ -664,6 +701,7 @@ def alphapy_version():
 # Function save_feature_map
 #
 
+
 def save_feature_map(model):
     r"""Save the feature map to disk.
 
@@ -681,24 +719,25 @@ def save_feature_map(model):
     logger.info("Saving Feature Map")
 
     # Extract model parameters.
-    run_dir = model.specs['run_dir']
+    run_dir = model.specs["run_dir"]
 
     # Create full path name.
 
-    filename = PSEP.join(['feature_map', 'pkl'])
-    full_path = SSEP.join([run_dir, 'model', filename])
+    filename = PSEP.join(["feature_map", "pkl"])
+    full_path = SSEP.join([run_dir, "model", filename])
 
     # Save model object
 
     logger.info("Writing feature map to %s", full_path)
     if model.lofo_df:
-        model.feature_map['lofo_importances'] = model.lofo_df.copy()
+        model.feature_map["lofo_importances"] = model.lofo_df.copy()
     joblib.dump(model.feature_map, full_path)
 
 
 #
 # Class TimeBlockSplit
 #
+
 
 class TimeBlockSplit:
     r"""Walk-forward folds over time blocks (for example dates), for pooled data.
@@ -729,8 +768,10 @@ class TimeBlockSplit:
     def split(self, X=None, y=None, groups=None):
         values, position = np.unique(self.blocks, return_inverse=True)
         if len(values) < (self.n_splits + 1) * (self.embargo + 1):
-            raise ValueError("Too few time blocks for %d folds with an embargo of %d"
-                             % (self.n_splits, self.embargo))
+            raise ValueError(
+                "Too few time blocks for %d folds with an embargo of %d"
+                % (self.n_splits, self.embargo)
+            )
         runs = np.array_split(np.arange(len(values)), self.n_splits + 1)
         for run in runs[1:]:
             train = np.flatnonzero(position < run[0] - self.embargo)
@@ -741,6 +782,7 @@ class TimeBlockSplit:
 #
 # Function time_block_splitter
 #
+
 
 def time_block_splitter(model, n_rows):
     r"""The time-ordered splitter when the model asks for one, else None.
@@ -757,18 +799,23 @@ def time_block_splitter(model, n_rows):
     splitter : TimeBlockSplit or None
 
     """
-    if not model.specs.get('cv_blocks_column'):
+    if not model.specs.get("cv_blocks_column"):
         return None
-    blocks = getattr(model, 'cv_blocks_train', None)
+    blocks = getattr(model, "cv_blocks_train", None)
     if blocks is None or len(blocks) != n_rows:
-        raise ValueError("Time-ordered folds need one block value per training row "
-                         "(shuffling, sampling and row filters must be off)")
-    return TimeBlockSplit(blocks, model.specs['cv_folds'], model.specs.get('cv_blocks_embargo', 1))
+        raise ValueError(
+            "Time-ordered folds need one block value per training row "
+            "(shuffling, sampling and row filters must be off)"
+        )
+    return TimeBlockSplit(
+        blocks, model.specs["cv_folds"], model.specs.get("cv_blocks_embargo", 1)
+    )
 
 
 #
 # Function first_fit
 #
+
 
 def get_feature_selection_support(model, algo):
     r"""Get the effective pre-model feature selection support for an algorithm.
@@ -782,14 +829,14 @@ def get_feature_selection_support(model, algo):
     """
 
     try:
-        support = model.feature_map['support_lofo', algo]
+        support = model.feature_map["support_lofo", algo]
         if np.any(support):
             return support
     except KeyError:
         pass
 
     try:
-        support = model.feature_map['support_uni']
+        support = model.feature_map["support_uni"]
         if np.any(support):
             return support
     except KeyError:
@@ -805,7 +852,7 @@ def apply_feature_selection_support(model, algo, X):
 
     from alphapy.estimators import is_window_algo
 
-    n_tabular = model.specs.get('n_tabular')
+    n_tabular = model.specs.get("n_tabular")
     if n_tabular is not None and is_window_algo(algo):
         return X[:, n_tabular:]
     tabular = X if n_tabular is None else X[:, :n_tabular]
@@ -828,11 +875,20 @@ def algo_matrix(model, algo, X):
         if len(support) == X.shape[1]:
             X = X[:, support]
         else:
-            logger.warning("RFE support for %s has %d entries but its matrix has %d columns; not applied",
-                           algo, len(support), X.shape[1])
+            logger.warning(
+                "RFE support for %s has %d entries but its matrix has %d columns; not applied",
+                algo,
+                len(support),
+                X.shape[1],
+            )
     names = list(model.fnames_algo.get(algo, model.feature_names))
     if len(names) != X.shape[1]:
-        logger.warning("%s has %d feature names for %d columns; using column numbers", algo, len(names), X.shape[1])
+        logger.warning(
+            "%s has %d feature names for %d columns; using column numbers",
+            algo,
+            len(names),
+            X.shape[1],
+        )
         names = [f"x{i}" for i in range(X.shape[1])]
     return X, names
 
@@ -868,16 +924,16 @@ def first_fit(model, algo, est):
 
     # Extract model parameters.
 
-    cv_folds = model.specs['cv_folds']
-    esr = model.specs['esr']
-    model_type = model.specs['model_type']
-    n_jobs = model.specs['n_jobs']
-    scorer = model.specs['scorer']
-    seed = model.specs['seed']
-    shuffle = model.specs['shuffle']
-    split = model.specs['split']
-    ts_option = model.specs['ts_option']
-    verbosity = model.specs['verbosity']
+    cv_folds = model.specs["cv_folds"]
+    esr = model.specs["esr"]
+    model_type = model.specs["model_type"]
+    n_jobs = model.specs["n_jobs"]
+    scorer = model.specs["scorer"]
+    seed = model.specs["seed"]
+    shuffle = model.specs["shuffle"]
+    split = model.specs["split"]
+    ts_option = model.specs["ts_option"]
+    verbosity = model.specs["verbosity"]
 
     # Extract model data.
 
@@ -887,10 +943,12 @@ def first_fit(model, algo, est):
 
     # Fit the initial model.
     # Convert Polars DataFrames to numpy for sklearn
-    X_train_np = X_train.to_numpy() if hasattr(X_train, 'to_numpy') else X_train
-    y_train_np = y_train.to_numpy().ravel() if hasattr(y_train, 'to_numpy') else y_train.ravel()
+    X_train_np = X_train.to_numpy() if hasattr(X_train, "to_numpy") else X_train
+    y_train_np = (
+        y_train.to_numpy().ravel() if hasattr(y_train, "to_numpy") else y_train.ravel()
+    )
 
-    algo_xgb = 'XGB' in algo
+    algo_xgb = "XGB" in algo
 
     if model_type == ModelType.ranking:
         est.fit(X_train_np, y_train_np, group=groups_train)
@@ -899,25 +957,30 @@ def first_fit(model, algo, est):
             shuffle_flag = False
         else:
             shuffle_flag = shuffle
-        X1, X2, y1, y2 = train_test_split(X_train_np, y_train_np, test_size=split,
-                                          random_state=seed, shuffle=shuffle_flag)
+        X1, X2, y1, y2 = train_test_split(
+            X_train_np,
+            y_train_np,
+            test_size=split,
+            random_state=seed,
+            shuffle=shuffle_flag,
+        )
         eval_set = [(X1, y1), (X2, y2)]
         eval_metric = xgb_score_map[scorer]
         # For newer XGBoost versions, set eval_metric in estimator if possible
-        if hasattr(est, 'set_params'):
+        if hasattr(est, "set_params"):
             est.set_params(eval_metric=eval_metric)
 
         # Handle early stopping for different XGBoost versions
         try:
             # Try newer XGBoost callback approach
             import xgboost as xgb
+
             callback = xgb.callback.EarlyStopping(rounds=esr)
             est.fit(X1, y1, eval_set=eval_set, callbacks=[callback])
         except (AttributeError, TypeError):
             # Fallback to older approach
             try:
-                est.fit(X1, y1, eval_set=eval_set,
-                        early_stopping_rounds=esr)
+                est.fit(X1, y1, eval_set=eval_set, early_stopping_rounds=esr)
             except TypeError:
                 # If both fail, fit without early stopping
                 est.fit(X1, y1, eval_set=eval_set)
@@ -933,8 +996,15 @@ def first_fit(model, algo, est):
             cv_splitter = KFold(n_splits=cv_folds, shuffle=shuffle)
         elif cv_splitter is None:
             cv_splitter = StratifiedKFold(n_splits=cv_folds, shuffle=shuffle)
-        scores = cross_val_score(est, X_train_np, y_train_np, scoring=scorer,
-                                 cv=cv_splitter, n_jobs=worker_jobs(n_jobs, est), verbose=verbosity)
+        scores = cross_val_score(
+            est,
+            X_train_np,
+            y_train_np,
+            scoring=scorer,
+            cv=cv_splitter,
+            n_jobs=worker_jobs(n_jobs, est),
+            verbose=verbosity,
+        )
         logger.info("Cross-Validation Scores: %s", scores)
 
     # Store the estimator
@@ -947,7 +1017,8 @@ def first_fit(model, algo, est):
     else:
         model.fnames_algo[algo] = list(np.array(model.feature_names)[support])
     from alphapy.estimators import is_window_algo
-    if model.specs.get('n_tabular') is not None and is_window_algo(algo):
+
+    if model.specs.get("n_tabular") is not None and is_window_algo(algo):
         model.fnames_algo[algo] = list(model.window_names)
 
     # Record importances and coefficients if necessary.
@@ -965,6 +1036,7 @@ def first_fit(model, algo, est):
 #
 # Function make_predictions
 #
+
 
 def make_predictions(model, algo):
     r"""Make predictions for the training and testing data.
@@ -993,10 +1065,10 @@ def make_predictions(model, algo):
 
     # Extract model parameters.
 
-    calibrate = model.specs['calibration']
-    cal_type = model.specs['cal_type']
-    cv_folds = model.specs['cv_folds']
-    model_type = model.specs['model_type']
+    calibrate = model.specs["calibration"]
+    cal_type = model.specs["cal_type"]
+    cv_folds = model.specs["cv_folds"]
+    model_type = model.specs["model_type"]
 
     # Get the estimator
 
@@ -1008,21 +1080,24 @@ def make_predictions(model, algo):
     X_test, _ = algo_matrix(model, algo, model.X_test)
 
     y_train = model.y_train
-    groups_train = model.groups_train
-    groups_test = model.groups_test
 
     # Calibration
 
     if model_type == ModelType.classification:
         if calibrate:
             logger.info(f"Calibrating Classifier with {cal_type}")
-            if cal_type == 'vennabers':
+            if cal_type == "vennabers":
                 est = VennAbersCalibrator(estimator=est, inductive=True, cal_size=0.2)
             else:
-                est = CalibratedClassifierCV(est, cv=time_block_splitter(model, y_train.shape[0]) or cv_folds,
-                                             method=cal_type)
-            X_train_np = X_train.to_numpy() if hasattr(X_train, 'to_numpy') else X_train
-            y_train_np = y_train.to_numpy().ravel() if hasattr(y_train, 'to_numpy') else y_train
+                est = CalibratedClassifierCV(
+                    est,
+                    cv=time_block_splitter(model, y_train.shape[0]) or cv_folds,
+                    method=cal_type,
+                )
+            X_train_np = X_train.to_numpy() if hasattr(X_train, "to_numpy") else X_train
+            y_train_np = (
+                y_train.to_numpy().ravel() if hasattr(y_train, "to_numpy") else y_train
+            )
             model.uncalibrated[algo] = model.estimators[algo]
             est.fit(X_train_np, y_train_np)
             model.estimators[algo] = est
@@ -1068,6 +1143,7 @@ def make_predictions(model, algo):
 # Function predict_blend
 #
 
+
 def predict_blend(model):
     r"""Make blended predictions.
 
@@ -1089,14 +1165,14 @@ def predict_blend(model):
 
     """
 
-    logger.info('='*80)
+    logger.info("=" * 80)
     logger.info("Blended Predictions")
 
     # Extract model parameters.
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
 
     # Set the tag.
-    blend_tag = 'BLEND'
+    blend_tag = "BLEND"
 
     # Iterate through the partitions, averaging predictions for each one.
 
@@ -1104,12 +1180,20 @@ def predict_blend(model):
     logger.info("Blending Start: %s", start_time)
 
     for partition in datasets.keys():
-        pred_set = [model.preds[key] for key, _ in model.preds.items() if partition in key]
-        model.preds[(blend_tag, partition)] = np.mean(pred_set, axis=0)    # regression keeps the mean
+        pred_set = [
+            model.preds[key] for key, _ in model.preds.items() if partition in key
+        ]
+        model.preds[(blend_tag, partition)] = np.mean(
+            pred_set, axis=0
+        )  # regression keeps the mean
         if model_type == ModelType.classification:
-            proba_set = [model.probas[key] for key, _ in model.probas.items() if partition in key]
+            proba_set = [
+                model.probas[key] for key, _ in model.probas.items() if partition in key
+            ]
             model.probas[(blend_tag, partition)] = np.mean(proba_set, axis=0)
-            model.preds[(blend_tag, partition)] = np.round(model.probas[(blend_tag, partition)], 0).astype(int)
+            model.preds[(blend_tag, partition)] = np.round(
+                model.probas[(blend_tag, partition)], 0
+            ).astype(int)
 
     # Return the model with blended predictions.
 
@@ -1123,6 +1207,7 @@ def predict_blend(model):
 #
 # Function select_best_model
 #
+
 
 def select_best_model(model, partition):
     r"""Select the best model based on score.
@@ -1152,19 +1237,18 @@ def select_best_model(model, partition):
 
     """
 
-    logger.info('='*80)
+    logger.info("=" * 80)
     logger.info("Selecting Best Model for partition: %s" % partition)
 
     # Define model tags
 
-    best_tag = 'BEST'
-    blend_tag = 'BLEND'
+    best_tag = "BEST"
 
     # Extract model parameters.
 
-    model_type = model.specs['model_type']
-    rfe = model.specs['rfe']
-    scorer = model.specs['scorer']
+    model_type = model.specs["model_type"]
+    rfe = model.specs["rfe"]
+    scorer = model.specs["scorer"]
 
     # Initialize best parameters.
 
@@ -1187,7 +1271,12 @@ def select_best_model(model, partition):
         logger.info("Scoring %s Model", algorithm)
         top_score = model.metrics.get((algorithm, partition, scorer))
         if top_score is None:
-            logger.info("Skipping %s: metric %s not available for partition %s", algorithm, scorer, partition)
+            logger.info(
+                "Skipping %s: metric %s not available for partition %s",
+                algorithm,
+                scorer,
+                partition,
+            )
             continue
         if best_algo is None:
             best_score = top_score
@@ -1201,11 +1290,17 @@ def select_best_model(model, partition):
 
     if best_algo is None:
         best_algo = model.algolist[0]
-        logger.info("No valid metric found for partition %s; defaulting best model to %s", partition, best_algo)
+        logger.info(
+            "No valid metric found for partition %s; defaulting best model to %s",
+            partition,
+            best_algo,
+        )
 
     # Record predictions of best estimator
 
-    logger.info("Best Model is %s with a %s score of %.4f", best_algo, scorer, best_score)
+    logger.info(
+        "Best Model is %s with a %s score of %.4f", best_algo, scorer, best_score
+    )
     model.best_algo = best_algo
     model.estimators[best_tag] = model.estimators[best_algo]
     model.preds[(best_tag, partition)] = model.preds[(best_algo, partition)]
@@ -1214,9 +1309,9 @@ def select_best_model(model, partition):
 
     # Record support vector for any recursive feature elimination
 
-    if rfe and 'XGB' not in best_algo:
+    if rfe and "XGB" not in best_algo:
         try:
-            model.feature_map['rfe_support'] = model.support[best_algo]
+            model.feature_map["rfe_support"] = model.support[best_algo]
         except:
             # no RFE support for best algorithm
             pass
@@ -1233,6 +1328,7 @@ def select_best_model(model, partition):
 #
 # Function generate_metrics
 #
+
 
 def generate_metrics(model, partition):
     r"""Generate model evaluation metrics for all estimators.
@@ -1265,12 +1361,12 @@ def generate_metrics(model, partition):
 
     """
 
-    logger.info('='*80)
+    logger.info("=" * 80)
     logger.info("Metrics for: %s", partition)
 
     # Extract model parameters
 
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
 
     # Extract model data
 
@@ -1284,14 +1380,14 @@ def generate_metrics(model, partition):
         raise ValueError("Invalid Partition: %s", partition)
 
     # Kendall Tau Function
-    
+
     def kendall_tau(expected, predicted):
         group_indices = list(np.cumsum(groups))
         group_indices.insert(0, 0)
         scores = []
         for i, _ in enumerate(groups):
-            group_exp = expected[group_indices[i]:group_indices[i+1]]
-            group_pred = predicted[group_indices[i]:group_indices[i+1]]
+            group_exp = expected[group_indices[i] : group_indices[i + 1]]
+            group_pred = predicted[group_indices[i] : group_indices[i + 1]]
             kt_values = stats.kendalltau(group_exp, group_pred)
             kt_score = kt_values.correlation
             if not np.isnan(kt_score):
@@ -1300,35 +1396,43 @@ def generate_metrics(model, partition):
 
     # Generate Metrics
 
-    if not (expected.is_empty() if hasattr(expected, 'is_empty') else expected.empty):
+    if not (expected.is_empty() if hasattr(expected, "is_empty") else expected.empty):
         # Check if test set has actual results to evaluate
         # Handle both Series and DataFrame cases
-        if hasattr(expected, 'iloc'):
-            values_to_check = expected.iloc[:, 0] if hasattr(expected, 'columns') else expected
+        if hasattr(expected, "iloc"):
+            values_to_check = (
+                expected.iloc[:, 0] if hasattr(expected, "columns") else expected
+            )
         else:
             values_to_check = expected
         # Drop nulls before uniqueness check: live_results runs may have all-null
         # targets (pure inference), which np.unique cannot sort.
-        if hasattr(values_to_check, 'drop_nulls'):
+        if hasattr(values_to_check, "drop_nulls"):
             values_to_check = values_to_check.drop_nulls()
-        elif hasattr(values_to_check, 'dropna'):
+        elif hasattr(values_to_check, "dropna"):
             values_to_check = values_to_check.dropna()
         values_arr = np.asarray(values_to_check)
         if values_arr.dtype == object:
             mask = np.array([v is not None for v in values_arr], dtype=bool)
             values_arr = values_arr[mask]
         if len(values_arr) == 0:
-            logger.info("Skipping metrics for %s: all target values are null (pure inference)", partition)
+            logger.info(
+                "Skipping metrics for %s: all target values are null (pure inference)",
+                partition,
+            )
             return model, False
         unique_values = np.unique(values_arr)
         if len(unique_values) == 1:
-            logger.info("Skipping metrics for %s: all targets are %s (no games with results yet)",
-                       partition, unique_values[0])
+            logger.info(
+                "Skipping metrics for %s: all targets are %s (no games with results yet)",
+                partition,
+                unique_values[0],
+            )
             return model, False
 
         algolist = copy(model.algolist)
         if len(algolist) > 1:
-            algolist.append('BLEND')
+            algolist.append("BLEND")
         # get the metrics for each algorithm
         for algo in algolist:
             # get predictions for the given algorithm
@@ -1337,106 +1441,152 @@ def generate_metrics(model, partition):
             if model_type == ModelType.classification:
                 probas = model.probas[(algo, partition)]
                 try:
-                    model.metrics[(algo, partition, 'accuracy')] = accuracy_score(expected, predicted)
+                    model.metrics[(algo, partition, "accuracy")] = accuracy_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("Accuracy Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'average_precision')] = average_precision_score(expected, probas)
+                    model.metrics[(algo, partition, "average_precision")] = (
+                        average_precision_score(expected, probas)
+                    )
                 except:
                     logger.info("Average Precision Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'balanced_accuracy')] = balanced_accuracy_score(expected, predicted)
+                    model.metrics[(algo, partition, "balanced_accuracy")] = (
+                        balanced_accuracy_score(expected, predicted)
+                    )
                 except:
                     logger.info("Balanced Accuracy Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_brier_score')] = brier_score_loss(expected, probas)
+                    model.metrics[(algo, partition, "neg_brier_score")] = (
+                        brier_score_loss(expected, probas)
+                    )
                 except:
                     logger.info("Brier Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'matthews_corrcoef')] = matthews_corrcoef(expected, predicted)
+                    model.metrics[(algo, partition, "matthews_corrcoef")] = (
+                        matthews_corrcoef(expected, predicted)
+                    )
                 except:
                     logger.info("Matthews Correlation Coefficient not calculated")
                 try:
-                    model.metrics[(algo, partition, 'cohen_kappa')] = cohen_kappa_score(expected, predicted)
+                    model.metrics[(algo, partition, "cohen_kappa")] = cohen_kappa_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("Cohen's Kappa Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'confusion_matrix')] = confusion_matrix(expected, predicted)
+                    model.metrics[(algo, partition, "confusion_matrix")] = (
+                        confusion_matrix(expected, predicted)
+                    )
                 except:
                     logger.info("Confusion Matrix not calculated")
                 try:
-                    model.metrics[(algo, partition, 'f1')] = f1_score(expected, predicted)
+                    model.metrics[(algo, partition, "f1")] = f1_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("F1 Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'f1_weighted')] = f1_score(expected, predicted, average='weighted')
+                    model.metrics[(algo, partition, "f1_weighted")] = f1_score(
+                        expected, predicted, average="weighted"
+                    )
                 except:
                     logger.info("F1 Weighted Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_log_loss')] = log_loss(expected, probas)
+                    model.metrics[(algo, partition, "neg_log_loss")] = log_loss(
+                        expected, probas
+                    )
                 except:
                     logger.info("Log Loss not calculated")
                 try:
-                    model.metrics[(algo, partition, 'precision')] = precision_score(expected, predicted)
+                    model.metrics[(algo, partition, "precision")] = precision_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("Precision Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'recall')] = recall_score(expected, predicted)
+                    model.metrics[(algo, partition, "recall")] = recall_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("Recall Score not calculated")
                 try:
                     fpr, tpr, _ = roc_curve(expected, probas)
-                    model.metrics[(algo, partition, 'roc_auc')] = auc(fpr, tpr)
+                    model.metrics[(algo, partition, "roc_auc")] = auc(fpr, tpr)
                 except:
                     logger.info("ROC AUC Score not calculated")
             # Regression Metrics
             elif model_type == ModelType.regression:
                 try:
-                    model.metrics[(algo, partition, 'explained_variance')] = explained_variance_score(expected, predicted)
+                    model.metrics[(algo, partition, "explained_variance")] = (
+                        explained_variance_score(expected, predicted)
+                    )
                 except:
                     logger.info("Explained Variance Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_mean_absolute_error')] = mean_absolute_error(expected, predicted)
+                    model.metrics[(algo, partition, "neg_mean_absolute_error")] = (
+                        mean_absolute_error(expected, predicted)
+                    )
                 except:
                     logger.info("Mean Absolute Error not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_mean_absolute_percentage_error')] = mean_absolute_percentage_error(expected, predicted)
+                    model.metrics[
+                        (algo, partition, "neg_mean_absolute_percentage_error")
+                    ] = mean_absolute_percentage_error(expected, predicted)
                 except:
                     logger.info("Mean Absolute Percentage Error not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_median_absolute_error')] = median_absolute_error(expected, predicted)
+                    model.metrics[(algo, partition, "neg_median_absolute_error")] = (
+                        median_absolute_error(expected, predicted)
+                    )
                 except:
                     logger.info("Median Absolute Error not calculated")
                 try:
-                    model.metrics[(algo, partition, 'neg_mean_squared_error')] = mean_squared_error(expected, predicted)
+                    model.metrics[(algo, partition, "neg_mean_squared_error")] = (
+                        mean_squared_error(expected, predicted)
+                    )
                 except:
                     logger.info("Mean Squared Error not calculated")
                 try:
-                    model.metrics[(algo, partition, 'r2')] = r2_score(expected, predicted)
+                    model.metrics[(algo, partition, "r2")] = r2_score(
+                        expected, predicted
+                    )
                 except:
                     logger.info("R-Squared Score not calculated")
             # ranking Metrics
             elif model_type == ModelType.ranking:
                 try:
-                    model.metrics[(algo, partition, 'dcg_score')] = dcg_score([expected], [predicted])
+                    model.metrics[(algo, partition, "dcg_score")] = dcg_score(
+                        [expected], [predicted]
+                    )
                 except:
                     logger.info("DCG Score not calculated")
                 try:
-                    model.metrics[(algo, partition, 'kendall_tau')] = kendall_tau(expected, predicted)
+                    model.metrics[(algo, partition, "kendall_tau")] = kendall_tau(
+                        expected, predicted
+                    )
                 except:
                     logger.info("Kendall Tau not calculated")
                 try:
-                    model.metrics[(algo, partition, 'ndcg_score')] = ndcg_score([expected], [predicted])
+                    model.metrics[(algo, partition, "ndcg_score")] = ndcg_score(
+                        [expected], [predicted]
+                    )
                 except:
                     logger.info("NDCG Score not calculated")
         # log the metrics for each algorithm
         for algo in algolist:
-            logger.info('-'*80)
+            logger.info("-" * 80)
             logger.info("Algorithm: %s", algo)
-            metrics = [(k[2], v) for k, v in list(model.metrics.items()) if k[0] == algo and k[1] == partition]
+            metrics = [
+                (k[2], v)
+                for k, v in list(model.metrics.items())
+                if k[0] == algo and k[1] == partition
+            ]
             for key, value in sorted(metrics):
                 svalue = str(value)
-                svalue.replace('\n', ' ')
+                svalue.replace("\n", " ")
                 logger.info("%s: %s", key, svalue)
         return model, True
     else:
@@ -1447,6 +1597,7 @@ def generate_metrics(model, partition):
 #
 # Function save_predictions
 #
+
 
 def save_predictions(model, partition, output_file=None):
     r"""Save the predictions to files.
@@ -1476,24 +1627,23 @@ def save_predictions(model, partition, output_file=None):
 
     """
 
-    logger.info('='*80)
+    logger.info("=" * 80)
     logger.info("Saving Predictions for partition: %s" % partition)
 
     # Extract model parameters.
 
-    directory = model.specs['directory']
-    run_dir = model.specs['run_dir']
-    extension = model.specs['extension']
-    model_type = model.specs['model_type']
-    separator = model.specs['separator']
-    submission_file = model.specs['submission_file']
-    submit_probas = model.specs['submit_probas']
+    directory = model.specs["directory"]
+    run_dir = model.specs["run_dir"]
+    extension = model.specs["extension"]
+    model_type = model.specs["model_type"]
+    separator = model.specs["separator"]
+    submission_file = model.specs["submission_file"]
+    submit_probas = model.specs["submit_probas"]
 
     # Specify input and output directories
 
-    data_dir = SSEP.join([directory, 'data'])
-    input_dir = SSEP.join([run_dir, 'input'])
-    output_dir = SSEP.join([run_dir, 'output'])
+    data_dir = SSEP.join([directory, "data"])
+    output_dir = SSEP.join([run_dir, "output"])
 
     # Join train and test files
 
@@ -1514,38 +1664,46 @@ def save_predictions(model, partition, output_file=None):
 
     tag_list = []
 
-    best_tag = 'BEST'
+    best_tag = "BEST"
     condition1 = partition == Partition.train
-    condition2 = partition == Partition.test and model.test_labels and ('BEST', partition) in model.preds
+    condition2 = (
+        partition == Partition.test
+        and model.test_labels
+        and ("BEST", partition) in model.preds
+    )
     if condition1 or condition2:
         sort_tag = best_tag
     else:
         sort_tag = model.best_algo
     tag_list.append(sort_tag)
 
-    blend_tag = 'BLEND'
+    blend_tag = "BLEND"
     if len(model.algolist) > 1:
         tag_list.append(blend_tag)
 
     tag_list.extend(model.algolist)
 
     for tag_id in tag_list:
-        pred_name = USEP.join(['pred', datasets[partition], tag_id.lower()])
-        df_master = df_master.with_columns(pl.Series(pred_name, model.preds[(tag_id, partition)]))
+        pred_name = USEP.join(["pred", datasets[partition], tag_id.lower()])
+        df_master = df_master.with_columns(
+            pl.Series(pred_name, model.preds[(tag_id, partition)])
+        )
         if model_type == ModelType.classification:
-            prob_name = USEP.join(['prob', datasets[partition], tag_id.lower()])
-            df_master = df_master.with_columns(pl.Series(prob_name, model.probas[(tag_id, partition)]))
+            prob_name = USEP.join(["prob", datasets[partition], tag_id.lower()])
+            df_master = df_master.with_columns(
+                pl.Series(prob_name, model.probas[(tag_id, partition)])
+            )
 
     # Save ranked predictions
 
     logger.info("Saving Ranked Predictions")
     if model_type == ModelType.classification:
-        prob_name = USEP.join(['prob', datasets[partition], sort_tag.lower()])
+        prob_name = USEP.join(["prob", datasets[partition], sort_tag.lower()])
         df_master = df_master.sort(prob_name, descending=True)
     else:
-        pred_name = USEP.join(['pred', datasets[partition], sort_tag.lower()])
+        pred_name = USEP.join(["pred", datasets[partition], sort_tag.lower()])
         df_master = df_master.sort(pred_name, descending=True)
-    output_file = output_file or USEP.join(['ranked', datasets[partition]])
+    output_file = output_file or USEP.join(["ranked", datasets[partition]])
     write_frame(df_master, output_dir, output_file, extension, separator)
 
     # Generate submission file
@@ -1558,7 +1716,7 @@ def save_predictions(model, partition, output_file=None):
             df_sub[df_sub.columns[1]] = model.probas[(model.best_algo, Partition.test)]
         else:
             df_sub[df_sub.columns[1]] = model.preds[(model.best_algo, Partition.test)]
-        submission_spec = PSEP.join(['submission', extension])
+        submission_spec = PSEP.join(["submission", extension])
         submission_output = SSEP.join([output_dir, submission_spec])
         logger.info("Saving Submission to %s", submission_output)
         df_sub.to_csv(submission_output, index=False)
@@ -1570,6 +1728,7 @@ def save_predictions(model, partition, output_file=None):
 #
 # Function save_metrics
 #
+
 
 def save_metrics(model):
     r"""Save the model metrics to a file.
@@ -1588,15 +1747,14 @@ def save_metrics(model):
 
     # Extract model parameters.
 
-    run_dir = model.specs['run_dir']
-    extension = model.specs['extension']
-    model_type = model.specs['model_type']
-    separator = model.specs['separator']
+    run_dir = model.specs["run_dir"]
+    extension = model.specs["extension"]
+    separator = model.specs["separator"]
 
     # Specify output directory and file
 
-    output_dir = SSEP.join([run_dir, 'model'])
-    output_file = 'model_metrics'
+    output_dir = SSEP.join([run_dir, "model"])
+    output_file = "model_metrics"
 
     # Create metrics dataframe
 
@@ -1608,12 +1766,9 @@ def save_metrics(model):
     metrics = [k[2] for k in keys]
     # Convert values to strings since they can be mixed types (floats, arrays, etc.)
     values_str = [str(v) for v in values]
-    df = pl.DataFrame({
-        'algo': algos,
-        'partition': partitions,
-        'metric': metrics,
-        'value': values_str
-    })
+    df = pl.DataFrame(
+        {"algo": algos, "partition": partitions, "metric": metrics, "value": values_str}
+    )
 
     # Save model metrics
 

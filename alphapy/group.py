@@ -26,11 +26,9 @@
 # Imports
 #
 
-from alphapy.globals import USEP
-from alphapy.space import Space
-
 import logging
 
+from alphapy.space import Space
 
 #
 # Initialize logger
@@ -42,6 +40,7 @@ logger = logging.getLogger(__name__)
 #
 # Class Group
 #
+
 
 class Group(object):
     """Create a new Group that contains common members. All
@@ -68,7 +67,7 @@ class Group(object):
 
     Examples
     --------
-    
+
     >>> Group('tech')
 
     """
@@ -76,14 +75,10 @@ class Group(object):
     # class variable to track all groups
 
     groups = {}
-    
+
     # function __init__
-    
-    def __init__(self,
-                 name,
-                 space = Space(),
-                 dynamic = True,
-                 members = set()):
+
+    def __init__(self, name, space=Space(), dynamic=True, members=set()):
         # code
         if not name in Group.groups:
             self.name = name
@@ -94,16 +89,15 @@ class Group(object):
             Group.groups[name] = self
         else:
             logger.info("Group already %s exists", name)
-        
+
     # function __str__
 
     def __str__(self):
         return self.name
-            
+
     # function add
-            
-    def add(self,
-            newlist):
+
+    def add(self, newlist):
         r"""Add new members to the group.
 
         Parameters
@@ -134,9 +128,9 @@ class Group(object):
                 logger.info("Cannot add members to a non-dynamic group")
         else:
             logger.info("All new members must be of type str")
-            
+
     # function member
-            
+
     def member(self, item):
         r"""Find a member in the group.
 
@@ -152,9 +146,9 @@ class Group(object):
 
         """
         return item in self.members
-        
+
     # function remove
-    
+
     def remove(self, remlist):
         r"""Read in data from the given directory in a given format.
 

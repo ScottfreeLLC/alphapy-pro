@@ -53,34 +53,25 @@
 # Imports
 #
 
-from bokeh.plotting import figure, show, output_file
 import logging
 import math
+
 import matplotlib
-matplotlib.use('PS')
+from bokeh.plotting import figure, output_file, show
+
+matplotlib.use("PS")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.calibration import calibration_curve
 from sklearn.inspection import PartialDependenceDisplay
-from sklearn.metrics import auc
-from sklearn.metrics import confusion_matrix
-from sklearn.metrics import roc_curve
-from sklearn.model_selection import KFold
-from sklearn.model_selection import learning_curve
-from sklearn.model_selection import StratifiedKFold
-from sklearn.model_selection import validation_curve
+from sklearn.metrics import auc, confusion_matrix, roc_curve
+from sklearn.model_selection import learning_curve, validation_curve
 from sklearn.utils.multiclass import unique_labels
-import warnings
 
-from alphapy.estimators import worker_jobs
-from alphapy.estimators import get_estimators
-from alphapy.globals import BSEP, SSEP, USEP
-from alphapy.globals import ModelType
-from alphapy.globals import Partition, datasets
-from alphapy.globals import Q1, Q3
-
+from alphapy.estimators import get_estimators, worker_jobs
+from alphapy.globals import BSEP, Q1, Q3, SSEP, USEP, ModelType, Partition, datasets
 
 #
 # Initialize logger
@@ -92,6 +83,7 @@ logger = logging.getLogger(__name__)
 #
 # Function get_partition_data
 #
+
 
 def get_partition_data(model, partition):
     r"""Get the X, y pair for a given model and partition
@@ -133,6 +125,7 @@ def get_partition_data(model, partition):
 # Function generate_plots
 #
 
+
 def generate_plots(alphapy_specs, model, partition):
     r"""Generate plots while running the pipeline.
 
@@ -151,16 +144,16 @@ def generate_plots(alphapy_specs, model, partition):
 
     """
 
-    logger.info('='*80)
+    logger.info("=" * 80)
     logger.info("Generating Plots for partition: %s", datasets[partition])
 
     # Extract model parameters
 
-    calibration_plot_flag = model.specs['calibration_plot']
-    confusion_matrix_flag = model.specs['confusion_matrix']
-    importances_flag = model.specs['importances']
-    learning_curve_flag = model.specs['learning_curve']
-    roc_curve_flag = model.specs['roc_curve']
+    calibration_plot_flag = model.specs["calibration_plot"]
+    confusion_matrix_flag = model.specs["confusion_matrix"]
+    importances_flag = model.specs["importances"]
+    learning_curve_flag = model.specs["learning_curve"]
+    roc_curve_flag = model.specs["roc_curve"]
 
     # Generate plots
 
@@ -170,8 +163,11 @@ def generate_plots(alphapy_specs, model, partition):
         plot_confusion_matrix(model, partition)
     if roc_curve_flag:
         plot_roc_curve(model, partition)
-    if model.specs.get('shap') and (partition == Partition.test or not model.test_labels):
+    if model.specs.get("shap") and (
+        partition == Partition.test or not model.test_labels
+    ):
         from alphapy.explain import shap_analysis
+
         shap_analysis(model, partition)
     if partition == Partition.train:
         if learning_curve_flag:
@@ -183,6 +179,7 @@ def generate_plots(alphapy_specs, model, partition):
 #
 # Function get_plot_directory
 #
+
 
 def get_plot_directory(model):
     r"""Get the plot output directory of a model.
@@ -198,14 +195,15 @@ def get_plot_directory(model):
         The output directory to write the plot.
 
     """
-    run_dir = model.specs['run_dir']
-    plot_directory = SSEP.join([run_dir, 'plots'])
+    run_dir = model.specs["run_dir"]
+    plot_directory = SSEP.join([run_dir, "plots"])
     return plot_directory
 
 
 #
 # Function write_plot
 #
+
 
 def write_plot(vizlib, plot, plot_type, tag, directory=None):
     r"""Save the plot to a file, or display it interactively.
@@ -248,12 +246,10 @@ def write_plot(vizlib, plot, plot_type, tag, directory=None):
 
     # Validate visualization library
 
-    if (vizlib == 'matplotlib' or
-       vizlib == 'seaborn' or
-       vizlib == 'bokeh'):
+    if vizlib == "matplotlib" or vizlib == "seaborn" or vizlib == "bokeh":
         # supported library
         pass
-    elif vizlib == 'plotly':
+    elif vizlib == "plotly":
         raise ValueError("Unsupported data visualization library: %s" % vizlib)
     else:
         raise ValueError("Unrecognized data visualization library: %s" % vizlib)
@@ -261,24 +257,24 @@ def write_plot(vizlib, plot, plot_type, tag, directory=None):
     # Save or display the plot
 
     if directory:
-        if vizlib == 'bokeh':
-            file_only = ''.join([plot_type, USEP, tag, '.html'])
+        if vizlib == "bokeh":
+            file_only = "".join([plot_type, USEP, tag, ".html"])
         else:
-            file_only = ''.join([plot_type, USEP, tag, '.png'])
+            file_only = "".join([plot_type, USEP, tag, ".png"])
         file_all = SSEP.join([directory, file_only])
         logger.info("Writing plot to %s", file_all)
-        if vizlib == 'matplotlib':
+        if vizlib == "matplotlib":
             plot.tight_layout()
             plot.savefig(file_all)
-            plt.close('all')  # Release figure memory
-        elif vizlib == 'seaborn':
+            plt.close("all")  # Release figure memory
+        elif vizlib == "seaborn":
             plot.savefig(file_all)
-            plt.close('all')  # Release figure memory
+            plt.close("all")  # Release figure memory
         else:
             output_file(file_all, title=tag)
             show(plot)
     else:
-        if vizlib == 'bokeh':
+        if vizlib == "bokeh":
             show(plot)
         else:
             plot.plot()
@@ -287,6 +283,7 @@ def write_plot(vizlib, plot, plot_type, tag, directory=None):
 #
 # Function plot_calibration
 #
+
 
 def plot_calibration(model, partition):
     r"""Display scikit-learn calibration plots.
@@ -317,9 +314,9 @@ def plot_calibration(model, partition):
 
     # For classification only
 
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
     if model_type != ModelType.classification:
-        logger.info('Calibration plot is for classification only')
+        logger.info("Calibration plot is for classification only")
         return None
 
     # Get X, Y for correct partition
@@ -330,10 +327,13 @@ def plot_calibration(model, partition):
     unique_values = np.unique(y)
     if len(unique_values) < 2:
         pstring = datasets[partition]
-        logger.info("Skipping calibration plot for %s: only one class present (no games with results yet)", pstring)
+        logger.info(
+            "Skipping calibration plot for %s: only one class present (no games with results yet)",
+            pstring,
+        )
         return None
 
-    plt.style.use('classic')
+    plt.style.use("classic")
     plt.figure(figsize=(10, 10))
     ax1 = plt.subplot2grid((3, 1), (0, 0), rowspan=2)
     ax2 = plt.subplot2grid((3, 1), (2, 0))
@@ -346,20 +346,21 @@ def plot_calibration(model, partition):
             prob_pos = model.probas[(algo, partition)]
         else:  # use decision function
             from alphapy.model import algo_matrix
+
             prob_pos = clf.decision_function(algo_matrix(model, algo, X)[0])
-            prob_pos = \
-                (prob_pos - prob_pos.min()) / (prob_pos.max() - prob_pos.min())
-        fraction_of_positives, mean_predicted_value = \
-            calibration_curve(y, prob_pos, n_bins=10)
-        ax1.plot(mean_predicted_value, fraction_of_positives, "s-",
-                 label="%s" % (algo, ))
-        ax2.hist(prob_pos, range=(0, 1), bins=10, label=algo,
-                 histtype="step", lw=2)
+            prob_pos = (prob_pos - prob_pos.min()) / (prob_pos.max() - prob_pos.min())
+        fraction_of_positives, mean_predicted_value = calibration_curve(
+            y, prob_pos, n_bins=10
+        )
+        ax1.plot(
+            mean_predicted_value, fraction_of_positives, "s-", label="%s" % (algo,)
+        )
+        ax2.hist(prob_pos, range=(0, 1), bins=10, label=algo, histtype="step", lw=2)
 
     ax1.set_ylabel("Fraction of Positives")
     ax1.set_ylim([-0.05, 1.05])
     ax1.legend(loc="lower right")
-    ax1.set_title('Calibration Plots [Reliability Curve]')
+    ax1.set_title("Calibration Plots [Reliability Curve]")
 
     ax2.set_xlabel("Mean Predicted Value")
     ax2.set_ylabel("Count")
@@ -367,12 +368,13 @@ def plot_calibration(model, partition):
 
     plot_dir = get_plot_directory(model)
     pstring = datasets[partition]
-    write_plot('matplotlib', plt, 'calibration', pstring, plot_dir)
+    write_plot("matplotlib", plt, "calibration", pstring, plot_dir)
 
 
 #
 # Function plot_importances
 #
+
 
 def plot_importances(model, partition):
     r"""Display scikit-learn feature importances.
@@ -403,7 +405,7 @@ def plot_importances(model, partition):
 
     # Extract model parameters.
 
-    fs_lofo = model.specs['fs_lofo']
+    fs_lofo = model.specs["fs_lofo"]
 
     # For each algorithm that has importances, generate the plot.
 
@@ -416,11 +418,19 @@ def plot_importances(model, partition):
             if importance_df.empty:
                 logger.info("No LOFO importances to plot for Algorithm: %s", algo)
                 continue
-            importance_df['color'] = (importance_df['importance_mean'] > 0).map({True: 'g', False: 'r'})
-            importance_df.sort_values('importance_mean', inplace=True)
-            ax = importance_df.plot(x='feature', y='importance_mean', xerr='importance_std',
-                                    kind='barh', color=importance_df['color'], figsize=(12, 16))
-            write_plot('matplotlib', ax.get_figure(), 'lofo_importance', tag, plot_dir)
+            importance_df["color"] = (importance_df["importance_mean"] > 0).map(
+                {True: "g", False: "r"}
+            )
+            importance_df.sort_values("importance_mean", inplace=True)
+            ax = importance_df.plot(
+                x="feature",
+                y="importance_mean",
+                xerr="importance_std",
+                kind="barh",
+                color=importance_df["color"],
+                figsize=(12, 16),
+            )
+            write_plot("matplotlib", ax.get_figure(), "lofo_importance", tag, plot_dir)
         else:
             logger.info("Feature Importances for Algorithm: %s", algo)
             try:
@@ -442,9 +452,9 @@ def plot_importances(model, partition):
                 plt.barh(range(n_features), importances[:n_features][::-1])
                 plt.yticks(range(n_features), feature_names[:n_features][::-1])
                 plt.ylim([-1, n_features])
-                plt.xlabel('Relative Importance')
+                plt.xlabel("Relative Importance")
                 # save the plot
-                write_plot('matplotlib', plt, 'feature_importance', tag, plot_dir)
+                write_plot("matplotlib", plt, "feature_importance", tag, plot_dir)
             else:
                 logger.info("No scikit-learn Feature Importances for %s" % algo)
 
@@ -452,6 +462,7 @@ def plot_importances(model, partition):
 #
 # Function plot_learning_curve
 #
+
 
 def plot_learning_curve(alphapy_specs, model, partition):
     r"""Generate learning curves for a given partition.
@@ -482,11 +493,9 @@ def plot_learning_curve(alphapy_specs, model, partition):
 
     # Extract model parameters.
 
-    cv_folds = model.specs['cv_folds']
-    model_type = model.specs['model_type']
-    n_jobs = model.specs['n_jobs']
-    shuffle = model.specs['shuffle']
-    verbosity = model.specs['verbosity']
+    cv_folds = model.specs["cv_folds"]
+    n_jobs = model.specs["n_jobs"]
+    verbosity = model.specs["verbosity"]
 
     # Get original estimators
 
@@ -494,12 +503,6 @@ def plot_learning_curve(alphapy_specs, model, partition):
 
     # Get X, Y for correct partition.
     X, y = get_partition_data(model, partition)
-
-    # Set cross-validation parameters to get mean train and test curves.
-    if model_type == ModelType.regression:
-        cv = KFold(n_splits=cv_folds, shuffle=shuffle)
-    else:
-        cv = StratifiedKFold(n_splits=cv_folds, shuffle=shuffle)
 
     # Plot a learning curve for each algorithm.
 
@@ -512,7 +515,7 @@ def plot_learning_curve(alphapy_specs, model, partition):
         # plot learning curve
         title = BSEP.join([algo, "Learning Curve [", pstring, "]"])
         # set up plot
-        plt.style.use('classic')
+        plt.style.use("classic")
         plt.figure()
         plt.title(title)
         if ylim is not None:
@@ -520,36 +523,59 @@ def plot_learning_curve(alphapy_specs, model, partition):
         plt.xlabel("Training Examples")
         plt.ylabel("Score")
         # call learning curve function
-        train_sizes=np.linspace(0.1, 1.0, cv_folds)
-        y_np = y.to_numpy().ravel() if hasattr(y, 'to_numpy') else y.values.ravel()
+        train_sizes = np.linspace(0.1, 1.0, cv_folds)
+        y_np = y.to_numpy().ravel() if hasattr(y, "to_numpy") else y.values.ravel()
         from alphapy.model import algo_matrix
-        train_sizes, train_scores, test_scores = \
-            learning_curve(est, algo_matrix(model, algo, X)[0], y_np, train_sizes=train_sizes,
-                           cv=cv_folds, n_jobs=worker_jobs(n_jobs, est), verbose=verbosity)
+
+        train_sizes, train_scores, test_scores = learning_curve(
+            est,
+            algo_matrix(model, algo, X)[0],
+            y_np,
+            train_sizes=train_sizes,
+            cv=cv_folds,
+            n_jobs=worker_jobs(n_jobs, est),
+            verbose=verbosity,
+        )
         train_scores_mean = np.mean(train_scores, axis=1)
         train_scores_std = np.std(train_scores, axis=1)
         test_scores_mean = np.mean(test_scores, axis=1)
         test_scores_std = np.std(test_scores, axis=1)
         plt.grid()
         # plot data
-        plt.fill_between(train_sizes, train_scores_mean - train_scores_std,
-                         train_scores_mean + train_scores_std, alpha=0.1,
-                         color="r")
-        plt.fill_between(train_sizes, test_scores_mean - test_scores_std,
-                         test_scores_mean + test_scores_std, alpha=0.1, color="g")
-        plt.plot(train_sizes, train_scores_mean, 'o-', color="r",
-                 label="Training Score")
-        plt.plot(train_sizes, test_scores_mean, 'o-', color="g",
-                 label="Cross-Validation Score")
+        plt.fill_between(
+            train_sizes,
+            train_scores_mean - train_scores_std,
+            train_scores_mean + train_scores_std,
+            alpha=0.1,
+            color="r",
+        )
+        plt.fill_between(
+            train_sizes,
+            test_scores_mean - test_scores_std,
+            test_scores_mean + test_scores_std,
+            alpha=0.1,
+            color="g",
+        )
+        plt.plot(
+            train_sizes, train_scores_mean, "o-", color="r", label="Training Score"
+        )
+        plt.plot(
+            train_sizes,
+            test_scores_mean,
+            "o-",
+            color="g",
+            label="Cross-Validation Score",
+        )
         plt.legend(loc="lower right")
         # save the plot
         tag = USEP.join([pstring, algo])
-        write_plot('matplotlib', plt, 'learning_curve', tag, plot_dir)
+        write_plot("matplotlib", plt, "learning_curve", tag, plot_dir)
 
 
 #
 # Function plot_roc_curve
 #
+
 
 def plot_roc_curve(model, partition):
     r"""Display ROC Curves with Cross-Validation.
@@ -577,9 +603,9 @@ def plot_roc_curve(model, partition):
 
     # For classification only
 
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
     if model_type != ModelType.classification:
-        logger.info('ROC Curves are for classification only')
+        logger.info("ROC Curves are for classification only")
         return None
 
     # Get X, Y for correct partition.
@@ -589,12 +615,15 @@ def plot_roc_curve(model, partition):
     # Check if we have both classes for ROC curve
     unique_values = np.unique(y)
     if len(unique_values) < 2:
-        logger.info("Skipping ROC curves for %s: only one class present (no games with results yet)", pstring)
+        logger.info(
+            "Skipping ROC curves for %s: only one class present (no games with results yet)",
+            pstring,
+        )
         return None
 
     # Initialize plot parameters.
 
-    plt.style.use('classic')
+    plt.style.use("classic")
     plt.figure()
     lw = 2
 
@@ -606,26 +635,27 @@ def plot_roc_curve(model, partition):
         probas = model.probas[(algo, partition)]
         fpr, tpr, _ = roc_curve(y, probas)
         roc_auc = auc(fpr, tpr)
-        plt.plot(fpr, tpr, lw=lw, label='%s (area = %0.2f)' % (algo, roc_auc))
+        plt.plot(fpr, tpr, lw=lw, label="%s (area = %0.2f)" % (algo, roc_auc))
 
     # draw the luck line
-    plt.plot([0, 1], [0, 1], linestyle='--', color='k', label='Luck')
+    plt.plot([0, 1], [0, 1], linestyle="--", color="k", label="Luck")
     # define plot characteristics
     plt.xlim([-0.05, 1.05])
     plt.ylim([-0.05, 1.05])
-    plt.xlabel('False Positive Rate')
-    plt.ylabel('True Positive Rate')
+    plt.xlabel("False Positive Rate")
+    plt.ylabel("True Positive Rate")
     title = BSEP.join(["ROC Curve [", pstring, "]"])
     plt.title(title)
     plt.legend(loc="lower right")
     # save chart
     plot_dir = get_plot_directory(model)
-    write_plot('matplotlib', plt, 'roc_curve', pstring, plot_dir)
+    write_plot("matplotlib", plt, "roc_curve", pstring, plot_dir)
 
 
 #
 # Function plot_confusion_matrix
 #
+
 
 def plot_confusion_matrix(model, partition):
     r"""Draw the confusion matrix.
@@ -654,9 +684,9 @@ def plot_confusion_matrix(model, partition):
 
     # For classification only
 
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
     if model_type != ModelType.classification:
-        logger.info('Confusion Matrix is for classification only')
+        logger.info("Confusion Matrix is for classification only")
         return None
 
     # Get X, Y for correct partition.
@@ -665,13 +695,16 @@ def plot_confusion_matrix(model, partition):
     # Check if we have both classes for meaningful confusion matrix
     unique_values = np.unique(y)
     if len(unique_values) < 2:
-        logger.info("Skipping confusion matrices for %s: only one class present (no games with results yet)", pstring)
+        logger.info(
+            "Skipping confusion matrices for %s: only one class present (no games with results yet)",
+            pstring,
+        )
         return None
 
     # Plot Parameters
     np.set_printoptions(precision=2)
     cmap = plt.cm.Blues
-    fmt = '.2f'
+    fmt = ".2f"
 
     # Generate a Confusion Matrix for each algorithm
 
@@ -683,55 +716,63 @@ def plot_confusion_matrix(model, partition):
 
         # compute confusion matrix
         cm = confusion_matrix(y, y_pred)
-        logger.info('Confusion Matrix:')
-        logger.info('%s', cm)
+        logger.info("Confusion Matrix:")
+        logger.info("%s", cm)
 
         # normalize confusion matrix
-        cm_pct = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
+        cm_pct = cm.astype("float") / cm.sum(axis=1)[:, np.newaxis]
 
         # initialize plot
         _, ax = plt.subplots()
 
         # set the title of the confusion matrix
-        title = algo +  " Confusion Matrix: " + pstring + " [" + str(np.sum(cm)) + "]"
+        title = algo + " Confusion Matrix: " + pstring + " [" + str(np.sum(cm)) + "]"
         plt.title(title)
 
         # only use the labels that appear in the data
         classes = unique_labels(y, y_pred)
 
         # show all ticks
-        ax.set(xticks=np.arange(cm.shape[1]),
+        ax.set(
+            xticks=np.arange(cm.shape[1]),
             yticks=np.arange(cm.shape[0]),
-            xticklabels=classes, yticklabels=classes,
+            xticklabels=classes,
+            yticklabels=classes,
             title=title,
-            ylabel='True Label',
-            xlabel='Predicted Label')
+            ylabel="True Label",
+            xlabel="Predicted Label",
+        )
 
         # rotate the tick labels and set their alignment
-        plt.setp(ax.get_xticklabels(), rotation=45, ha="right",
-                rotation_mode="anchor")
+        plt.setp(ax.get_xticklabels(), rotation=45, ha="right", rotation_mode="anchor")
 
         # loop over data dimensions and create text annotations
         thresh = (cm_pct.max() + cm_pct.min()) / 2.0
         for i in range(cm.shape[0]):
             for j in range(cm.shape[1]):
                 cm_text = format(cm_pct[i, j], fmt) + "  [" + str(cm[i, j]) + "]"
-                ax.text(j, i, cm_text,
-                        ha="center", va="center",
-                        color="white" if cm_pct[i, j] >= thresh else "black")
+                ax.text(
+                    j,
+                    i,
+                    cm_text,
+                    ha="center",
+                    va="center",
+                    color="white" if cm_pct[i, j] >= thresh else "black",
+                )
 
         # show the color bar
-        im = ax.imshow(cm_pct, interpolation='nearest', cmap=cmap)
+        im = ax.imshow(cm_pct, interpolation="nearest", cmap=cmap)
         ax.figure.colorbar(im, ax=ax)
 
         # save the chart
         tag = USEP.join([pstring, algo])
-        write_plot('matplotlib', plt, 'confusion', tag, plot_dir)
+        write_plot("matplotlib", plt, "confusion", tag, plot_dir)
 
 
 #
 # Function plot_validation_curve
 #
+
 
 def plot_validation_curve(model, partition, pname, prange):
     r"""Generate scikit-learn validation curves.
@@ -764,10 +805,9 @@ def plot_validation_curve(model, partition, pname, prange):
 
     # Extract model parameters.
 
-    cv_folds = model.specs['cv_folds']
-    n_jobs = model.specs['n_jobs']
-    scorer = model.specs['scorer']
-    verbosity = model.specs['verbosity']
+    cv_folds = model.specs["cv_folds"]
+    n_jobs = model.specs["n_jobs"]
+    scorer = model.specs["scorer"]
 
     # Get X, Y for correct partition.
 
@@ -786,14 +826,21 @@ def plot_validation_curve(model, partition, pname, prange):
         estimator = model.estimators[algo]
         # set up plot
         train_scores, test_scores = validation_curve(
-            estimator, X, y.values.ravel(), param_name=pname, param_range=prange,
-            cv=cv_folds, scoring=scorer, n_jobs=worker_jobs(n_jobs, estimator))
+            estimator,
+            X,
+            y.values.ravel(),
+            param_name=pname,
+            param_range=prange,
+            cv=cv_folds,
+            scoring=scorer,
+            n_jobs=worker_jobs(n_jobs, estimator),
+        )
         train_scores_mean = np.mean(train_scores, axis=1)
         train_scores_std = np.std(train_scores, axis=1)
         test_scores_mean = np.mean(test_scores, axis=1)
         test_scores_std = np.std(test_scores, axis=1)
         # set up figure
-        plt.style.use('classic')
+        plt.style.use("classic")
         plt.figure()
         # plot learning curves
         title = BSEP.join([algo, "Validation Curve [", pstring, "]"])
@@ -807,20 +854,30 @@ def plot_validation_curve(model, partition, pname, prange):
         plt.ylim(0.0, 1.1)
         # plot scores
         plt.plot(prange, train_scores_mean, label="Training Score", color="r")
-        plt.fill_between(prange, train_scores_mean - train_scores_std,
-                         train_scores_mean + train_scores_std, alpha=alpha, color="r")
-        plt.plot(prange, test_scores_mean, label="Cross-Validation Score",
-                 color="g")
-        plt.fill_between(prange, test_scores_mean - test_scores_std,
-                         test_scores_mean + test_scores_std, alpha=alpha, color="g")
-        plt.legend(loc="best")        # save the plot
+        plt.fill_between(
+            prange,
+            train_scores_mean - train_scores_std,
+            train_scores_mean + train_scores_std,
+            alpha=alpha,
+            color="r",
+        )
+        plt.plot(prange, test_scores_mean, label="Cross-Validation Score", color="g")
+        plt.fill_between(
+            prange,
+            test_scores_mean - test_scores_std,
+            test_scores_mean + test_scores_std,
+            alpha=alpha,
+            color="g",
+        )
+        plt.legend(loc="best")  # save the plot
         tag = USEP.join([pstring, algo])
-        write_plot('matplotlib', plt, 'validation_curve', tag, plot_dir)
+        write_plot("matplotlib", plt, "validation_curve", tag, plot_dir)
 
 
 #
 # Function plot_boundary
 #
+
 
 def plot_boundary(model, partition, f1=0, f2=1):
     r"""Display a comparison of classifiers
@@ -856,9 +913,9 @@ def plot_boundary(model, partition, f1=0, f2=1):
 
     # For classification only
 
-    model_type = model.specs['model_type']
+    model_type = model.specs["model_type"]
     if model_type != ModelType.classification:
-        logger.info('Boundary Plots are for classification only')
+        logger.info("Boundary Plots are for classification only")
         return None
 
     # Get X, Y for correct partition
@@ -873,33 +930,42 @@ def plot_boundary(model, partition, f1=0, f2=1):
 
     # Vary two raw columns while holding the others at their partition medians.
     x, z = X[:, f1], X[:, f2]
-    xx, zz = np.meshgrid(np.linspace(x.min(), x.max(), 100),
-                         np.linspace(z.min(), z.max(), 100))
+    xx, zz = np.meshgrid(
+        np.linspace(x.min(), x.max(), 100), np.linspace(z.min(), z.max(), 100)
+    )
     grid = np.tile(np.median(X, axis=0), (xx.size, 1))
     grid[:, f1], grid[:, f2] = xx.ravel(), zz.ravel()
 
     n_classes = len(model.estimators[model.algolist[0]].classes_)
-    fig, axes = plt.subplots(len(model.algolist), n_classes, squeeze=False,
-                             figsize=(4 * n_classes, 3 * len(model.algolist)))
+    fig, axes = plt.subplots(
+        len(model.algolist),
+        n_classes,
+        squeeze=False,
+        figsize=(4 * n_classes, 3 * len(model.algolist)),
+    )
     for row, algo in zip(axes, model.algolist):
         estimator = model.estimators[algo]
         probabilities = estimator.predict_proba(algo_matrix(model, algo, grid)[0])
-        for ax, label, values in zip(row, estimator.classes_, probabilities.T, strict=True):
+        for ax, label, values in zip(
+            row, estimator.classes_, probabilities.T, strict=True
+        ):
             image = ax.pcolormesh(xx, zz, values.reshape(xx.shape), vmin=0, vmax=1)
             selected = y == label
             ax.scatter(x[selected], z[selected], c="k", s=10)
             ax.set_title(f"{algo} — class {label}")
             fig.colorbar(image, ax=ax, label="Probability")
 
-    write_plot('matplotlib', fig, 'boundary', pstring, get_plot_directory(model))
+    write_plot("matplotlib", fig, "boundary", pstring, get_plot_directory(model))
 
 
 #
 # Function plot_partial_dependence
 #
 
-def plot_partial_dependence(est, X, features, fnames, tag,
-                            n_jobs, verbosity=0, directory=None):
+
+def plot_partial_dependence(
+    est, X, features, fnames, tag, n_jobs, verbosity=0, directory=None
+):
     r"""Display a Partial Dependence Plot.
 
     Parameters
@@ -936,22 +1002,37 @@ def plot_partial_dependence(est, X, features, fnames, tag,
 
     # Plot partial dependence
 
-    display = PartialDependenceDisplay.from_estimator(est, X, features, feature_names=fnames,
-                                        grid_resolution=50, n_jobs=worker_jobs(n_jobs, est),
-                                        verbose=verbosity)
+    display = PartialDependenceDisplay.from_estimator(
+        est,
+        X,
+        features,
+        feature_names=fnames,
+        grid_resolution=50,
+        n_jobs=worker_jobs(n_jobs, est),
+        verbose=verbosity,
+    )
     title = "Partial Dependence Plot"
     display.figure_.suptitle(title)
-    display.figure_.subplots_adjust(top=0.9)  # tight_layout causes overlap with suptitle
+    display.figure_.subplots_adjust(
+        top=0.9
+    )  # tight_layout causes overlap with suptitle
 
     # Save the plot
-    write_plot('matplotlib', display.figure_ if directory else plt, 'partial_dependence', tag, directory)
+    write_plot(
+        "matplotlib",
+        display.figure_ if directory else plt,
+        "partial_dependence",
+        tag,
+        directory,
+    )
 
 
 #
 # Function plot_scatter
 #
 
-def plot_scatter(df, features, target, tag='eda', directory=None):
+
+def plot_scatter(df, features, target, tag="eda", directory=None):
     r"""Plot a scatterplot matrix, also known as a pair plot.
 
     Parameters
@@ -991,14 +1072,15 @@ def plot_scatter(df, features, target, tag='eda', directory=None):
     sns_plot = sns.pairplot(df, hue=target)
 
     # Save the plot
-    write_plot('seaborn', sns_plot, 'scatter_plot', tag, directory)
+    write_plot("seaborn", sns_plot, "scatter_plot", tag, directory)
 
 
 #
 # Function plot_facet_grid
 #
 
-def plot_facet_grid(df, target, frow, fcol, tag='eda', directory=None):
+
+def plot_facet_grid(df, target, frow, fcol, tag="eda", directory=None):
     r"""Plot a Seaborn faceted histogram grid.
 
     Parameters
@@ -1036,7 +1118,7 @@ def plot_facet_grid(df, target, frow, fcol, tag='eda', directory=None):
     tmin = df[target].min()
     trange = tmax - tmin
     iqr = df[target].quantile(Q3) - df[target].quantile(Q1)
-    h = 2 * iqr * (tlen ** (-1/3))
+    h = 2 * iqr * (tlen ** (-1 / 3))
     nbins = math.ceil(trange / h)
 
     # Generate the pair plot
@@ -1048,14 +1130,15 @@ def plot_facet_grid(df, target, frow, fcol, tag='eda', directory=None):
     fg.map(plt.hist, target, color="steelblue", bins=bins, lw=0)
 
     # Save the plot
-    write_plot('seaborn', fg, 'facet_grid', tag, directory)
+    write_plot("seaborn", fg, "facet_grid", tag, directory)
 
 
 #
 # Function plot_distribution
 #
 
-def plot_distribution(df, target, tag='eda', directory=None):
+
+def plot_distribution(df, target, tag="eda", directory=None):
     r"""Display a Distribution Plot.
 
     Parameters
@@ -1088,14 +1171,15 @@ def plot_distribution(df, target, tag='eda', directory=None):
     dist_fig = dist_plot.get_figure()
 
     # Save the plot
-    write_plot('seaborn', dist_fig, 'distribution_plot', tag, directory)
+    write_plot("seaborn", dist_fig, "distribution_plot", tag, directory)
 
 
 #
 # Function plot_box
 #
 
-def plot_box(df, x, y, hue, tag='eda', directory=None):
+
+def plot_box(df, x, y, hue, tag="eda", directory=None):
     r"""Display a Box Plot.
 
     Parameters
@@ -1133,14 +1217,15 @@ def plot_box(df, x, y, hue, tag='eda', directory=None):
     box_fig = box_plot.get_figure()
 
     # Save the plot
-    write_plot('seaborn', box_fig, 'box_plot', tag, directory)
+    write_plot("seaborn", box_fig, "box_plot", tag, directory)
 
 
 #
 # Function plot_swarm
 #
 
-def plot_swarm(df, x, y, hue, tag='eda', directory=None):
+
+def plot_swarm(df, x, y, hue, tag="eda", directory=None):
     r"""Display a Swarm Plot.
 
     Parameters
@@ -1177,7 +1262,7 @@ def plot_swarm(df, x, y, hue, tag='eda', directory=None):
     swarm_fig = swarm_plot.get_figure()
 
     # Save the plot
-    write_plot('seaborn', swarm_fig, 'swarm_plot', tag, directory)
+    write_plot("seaborn", swarm_fig, "swarm_plot", tag, directory)
 
 
 #
@@ -1189,7 +1274,8 @@ def plot_swarm(df, x, y, hue, tag='eda', directory=None):
 # Function plot_time_series
 #
 
-def plot_time_series(df, target, tag='eda', directory=None):
+
+def plot_time_series(df, target, tag="eda", directory=None):
     r"""Plot time series data.
 
     Parameters
@@ -1222,14 +1308,15 @@ def plot_time_series(df, target, tag='eda', directory=None):
     ts_fig = ts_plot.get_figure()
 
     # Save the plot
-    write_plot('seaborn', ts_fig, 'time_series_plot', tag, directory)
+    write_plot("seaborn", ts_fig, "time_series_plot", tag, directory)
 
 
 #
 # Function plot_candlestick
 #
 
-def plot_candlestick(df, symbol, datecol='date', directory=None):
+
+def plot_candlestick(df, symbol, datecol="date", directory=None):
     r"""Plot time series data.
 
     Parameters
@@ -1270,19 +1357,25 @@ def plot_candlestick(df, symbol, datecol='date', directory=None):
 
     inc = df.close > df.open
     dec = df.open > df.close
-    w = 12 * 60 * 60 * 1000 # half day in ms
+    w = 12 * 60 * 60 * 1000  # half day in ms
 
     TOOLS = "pan, wheel_zoom, box_zoom, reset, save"
 
-    p = figure(x_axis_type="datetime", tools=TOOLS, plot_width=1000, toolbar_location="left")
+    p = figure(
+        x_axis_type="datetime", tools=TOOLS, plot_width=1000, toolbar_location="left"
+    )
 
     p.title = BSEP.join([symbol.upper(), "Candlestick"])
     p.xaxis.major_label_orientation = math.pi / 4
     p.grid.grid_line_alpha = 0.3
 
     p.segment(df.date, df.high, df.date, df.low, color="black")
-    p.rect(df.date[inc], mids[inc], w, spans[inc], fill_color="#D5E1DD", line_color="black")
-    p.rect(df.date[dec], mids[dec], w, spans[dec], fill_color="#F2583E", line_color="black")
+    p.rect(
+        df.date[inc], mids[inc], w, spans[inc], fill_color="#D5E1DD", line_color="black"
+    )
+    p.rect(
+        df.date[dec], mids[dec], w, spans[dec], fill_color="#F2583E", line_color="black"
+    )
 
     # Save the plot
-    write_plot('bokeh', p, 'candlestick_chart', symbol, directory)
+    write_plot("bokeh", p, "candlestick_chart", symbol, directory)

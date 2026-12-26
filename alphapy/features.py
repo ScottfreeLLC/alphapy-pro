@@ -26,48 +26,44 @@
 # Imports
 #
 
-from alphapy.estimators import worker_jobs
-from alphapy.sequence import tabular
-from alphapy.globals import LOFF, NULLTEXT
-from alphapy.globals import USEP
-from alphapy.globals import Encoders
-from alphapy.globals import ModelType
-from alphapy.globals import Scalers
-from alphapy.variables import vparse
+import itertools
+import logging
+import os
+import re
+import sys
+from importlib import import_module
+from types import SimpleNamespace
 
 import category_encoders as ce
-from importlib import import_module
-import itertools
 import lofo
-import logging
 import numpy as np
-import os
 import pandas as pd
 import polars as pl
-import re
 import scipy.stats as sps
 from sklearn.base import clone
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import PCA
-from sklearn.feature_selection import chi2
-from sklearn.feature_selection import f_classif
-from sklearn.feature_selection import f_regression
-from sklearn.feature_selection import SelectFdr
-from sklearn.feature_selection import SelectFpr
-from sklearn.feature_selection import SelectFwe
-from sklearn.feature_selection import SelectKBest
-from sklearn.feature_selection import SelectPercentile
-from sklearn.feature_selection import VarianceThreshold
+from sklearn.feature_selection import (
+    SelectFdr,
+    SelectFpr,
+    SelectFwe,
+    SelectKBest,
+    SelectPercentile,
+    VarianceThreshold,
+    chi2,
+    f_classif,
+    f_regression,
+)
 from sklearn.impute import SimpleImputer
 from sklearn.manifold import Isomap
 from sklearn.model_selection import KFold
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import MinMaxScaler
-from sklearn.preprocessing import PolynomialFeatures
-from sklearn.preprocessing import StandardScaler
-import sys
-from types import SimpleNamespace
+from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures, StandardScaler
 
+from alphapy.estimators import worker_jobs
+from alphapy.globals import LOFF, NULLTEXT, USEP, Encoders, ModelType, Scalers
+from alphapy.sequence import tabular
+from alphapy.variables import vparse
 
 #
 # Initialize logger
@@ -80,39 +76,44 @@ logger = logging.getLogger(__name__)
 # Define feature scoring functions
 #
 
-feature_scorers = {'f_classif'    : f_classif,
-                   'chi2'         : chi2,
-                   'f_regression' : f_regression,
-                   'SelectKBest'  : SelectKBest,
-                   'SelectFpr'    : SelectFpr,
-                   'SelectFdr'    : SelectFdr,
-                   'SelectFwe'    : SelectFwe}
+feature_scorers = {
+    "f_classif": f_classif,
+    "chi2": chi2,
+    "f_regression": f_regression,
+    "SelectKBest": SelectKBest,
+    "SelectFpr": SelectFpr,
+    "SelectFdr": SelectFdr,
+    "SelectFwe": SelectFwe,
+}
 
 
 #
 # Define Encoder map
 #
 
-encoder_map = {Encoders.backdiff     : ce.BackwardDifferenceEncoder,
-               Encoders.basen        : ce.BaseNEncoder,
-               Encoders.binary       : ce.BinaryEncoder,
-               Encoders.catboost     : ce.CatBoostEncoder,
-               Encoders.hashing      : ce.HashingEncoder,
-               Encoders.helmert      : ce.HelmertEncoder,
-               Encoders.jstein       : ce.JamesSteinEncoder,
-               Encoders.leaveone     : ce.LeaveOneOutEncoder,
-               Encoders.mestimate    : ce.MEstimateEncoder,
-               Encoders.onehot       : ce.OneHotEncoder,
-               Encoders.ordinal      : ce.OrdinalEncoder,
-               Encoders.polynomial   : ce.PolynomialEncoder,
-               Encoders.sum          : ce.SumEncoder,
-               Encoders.target       : ce.TargetEncoder,
-               Encoders.woe          : ce.WOEEncoder}
+encoder_map = {
+    Encoders.backdiff: ce.BackwardDifferenceEncoder,
+    Encoders.basen: ce.BaseNEncoder,
+    Encoders.binary: ce.BinaryEncoder,
+    Encoders.catboost: ce.CatBoostEncoder,
+    Encoders.hashing: ce.HashingEncoder,
+    Encoders.helmert: ce.HelmertEncoder,
+    Encoders.jstein: ce.JamesSteinEncoder,
+    Encoders.leaveone: ce.LeaveOneOutEncoder,
+    Encoders.mestimate: ce.MEstimateEncoder,
+    Encoders.onehot: ce.OneHotEncoder,
+    Encoders.ordinal: ce.OrdinalEncoder,
+    Encoders.polynomial: ce.PolynomialEncoder,
+    Encoders.sum: ce.SumEncoder,
+    Encoders.target: ce.TargetEncoder,
+    Encoders.woe: ce.WOEEncoder,
+}
 
 
 #
 # Function apply_transform
 #
+
 
 def apply_transform(fname, df, fparams):
     r"""Apply a transform function to a column of the dataframe.
@@ -146,14 +147,16 @@ def apply_transform(fname, df, fparams):
     plist.insert(0, fname)
     plist.insert(0, df)
     # Apply the transform
-    logger.info("Applying function %s from module %s to feature %s",
-                func_name, module, fname)
+    logger.info(
+        "Applying function %s from module %s to feature %s", func_name, module, fname
+    )
     return func(*plist)
 
 
 #
 # Function apply_transforms
 #
+
 
 def apply_transforms(model, X):
     r"""Apply special functions to the original features.
@@ -179,7 +182,7 @@ def apply_transforms(model, X):
     """
 
     # Extract model parameters
-    transforms = model.specs['transforms']
+    transforms = model.specs["transforms"]
 
     # Log input parameters
 
@@ -211,13 +214,21 @@ def apply_transforms(model, X):
                     if features.shape[0] == X.shape[0]:
                         if hasattr(all_features, "to_pandas"):
                             # X is polars; coerce features to polars too
-                            features_pl = pl.from_pandas(features) if isinstance(features, pd.DataFrame) else features
-                            all_features = pl.concat([all_features, features_pl], how="horizontal")
+                            features_pl = (
+                                pl.from_pandas(features)
+                                if isinstance(features, pd.DataFrame)
+                                else features
+                            )
+                            all_features = pl.concat(
+                                [all_features, features_pl], how="horizontal"
+                            )
                         else:
                             all_features = pd.concat([all_features, features], axis=1)
                     else:
-                        raise IndexError("The number of transform rows [%d] must match X [%d]" %
-                                         (features.shape[0], X.shape[0]))
+                        raise IndexError(
+                            "The number of transform rows [%d] must match X [%d]"
+                            % (features.shape[0], X.shape[0])
+                        )
                 else:
                     logger.info("Could not apply transform for feature %s", fname)
             else:
@@ -235,6 +246,7 @@ def apply_transforms(model, X):
 # Function float_factor
 #
 
+
 def float_factor(x, rounding):
     r"""Convert a floating point number to a factor.
 
@@ -251,7 +263,7 @@ def float_factor(x, rounding):
         The resulting factor.
 
     """
-    num2str = '{0:.{1}f}'.format
+    num2str = "{0:.{1}f}".format
     fstr = re.sub("[^0-9]", "", num2str(x, rounding))
     ffactor = int(fstr) if len(fstr) > 0 else 0
     return ffactor
@@ -260,6 +272,7 @@ def float_factor(x, rounding):
 #
 # Function create_crosstabs
 #
+
 
 def create_crosstabs(model, target):
     r"""Create cross-tabulations for categorical variables.
@@ -286,7 +299,7 @@ def create_crosstabs(model, target):
 
     # Extract model parameters
 
-    factors = model.specs['factors']
+    factors = model.specs["factors"]
 
     # Iterate through columns, dispatching and transforming each feature.
 
@@ -295,14 +308,22 @@ def create_crosstabs(model, target):
         if fname in factors:
             logger.info("Creating crosstabs for feature %s", fname)
             # Convert to pandas for crosstab
-            x_col = X_train[fname].to_pandas() if hasattr(X_train[fname], 'to_pandas') else X_train[fname]
-            y_col = y_train[target].to_pandas() if hasattr(y_train[target], 'to_pandas') else y_train[target]
-            ct_factor = pd.crosstab(x_col, y_col).apply(lambda r : r / r.sum(), axis=1)
+            x_col = (
+                X_train[fname].to_pandas()
+                if hasattr(X_train[fname], "to_pandas")
+                else X_train[fname]
+            )
+            y_col = (
+                y_train[target].to_pandas()
+                if hasattr(y_train[target], "to_pandas")
+                else y_train[target]
+            )
+            ct_factor = pd.crosstab(x_col, y_col).apply(lambda r: r / r.sum(), axis=1)
             crosstabs[fname] = ct_factor
 
     # Save crosstabs to the feature map
 
-    model.feature_map['crosstabs'] = crosstabs
+    model.feature_map["crosstabs"] = crosstabs
     return model
 
 
@@ -311,11 +332,43 @@ def create_crosstabs(model, target):
 #
 
 # The model specifications the feature steps read; the pipeline keeps its own copy, so a saved run needs no model.yml.
-PIPELINE_SPECS = ('clustering', 'cluster_inc', 'cluster_max', 'cluster_min', 'counts', 'drop', 'encoder', 'factors',
-                  'interactions', 'isample_pct', 'isomap', 'iso_components', 'iso_neighbors', 'log_transform',
-                  'lv_remove', 'lv_threshold', 'model_type', 'n_jobs', 'numpy', 'pca', 'pca_inc',
-                  'pca_max', 'pca_min', 'pca_whiten', 'poly_degree', 'pvalue_level', 'rounding', 'scaler_option',
-                  'scaler_type', 'scipy', 'seed', 'sentinel', 'transforms', 'tsne', 'vectorize')
+PIPELINE_SPECS = (
+    "clustering",
+    "cluster_inc",
+    "cluster_max",
+    "cluster_min",
+    "counts",
+    "drop",
+    "encoder",
+    "factors",
+    "interactions",
+    "isample_pct",
+    "isomap",
+    "iso_components",
+    "iso_neighbors",
+    "log_transform",
+    "lv_remove",
+    "lv_threshold",
+    "model_type",
+    "n_jobs",
+    "numpy",
+    "pca",
+    "pca_inc",
+    "pca_max",
+    "pca_min",
+    "pca_whiten",
+    "poly_degree",
+    "pvalue_level",
+    "rounding",
+    "scaler_option",
+    "scaler_type",
+    "scipy",
+    "seed",
+    "sentinel",
+    "transforms",
+    "tsne",
+    "vectorize",
+)
 
 
 def column_values(feature, dtype):
@@ -331,12 +384,16 @@ def new_imputer(dtype, sentinel):
     r"""The imputer for a numerical column: the median for floating point values, the most frequent value for signed
     integers, zero for unsigned integers and ``sentinel`` for anything else."""
     if dtype.is_float():
-        return SimpleImputer(missing_values=np.nan, strategy='median')
+        return SimpleImputer(missing_values=np.nan, strategy="median")
     if dtype.is_signed_integer():
-        return SimpleImputer(missing_values=np.nan, strategy='most_frequent')
+        return SimpleImputer(missing_values=np.nan, strategy="most_frequent")
     if dtype.is_unsigned_integer():
-        return SimpleImputer(missing_values=np.nan, strategy='constant', fill_value=np.uint32(0))
-    return SimpleImputer(missing_values=np.nan, strategy='constant', fill_value=sentinel)
+        return SimpleImputer(
+            missing_values=np.nan, strategy="constant", fill_value=np.uint32(0)
+        )
+    return SimpleImputer(
+        missing_values=np.nan, strategy="constant", fill_value=sentinel
+    )
 
 
 def finite_scaled(features, scaler):
@@ -370,13 +427,15 @@ class FeaturePipeline:
     def __init__(self, specs, raw_schema):
         self.specs = {key: specs.get(key) for key in PIPELINE_SPECS}
         self.raw_schema = dict(raw_schema)
-        self.input_schema = None        # the columns after transforms and drops, with their types
-        self.columns = []               # how each base column is turned into features
-        self.fitted = {}                # every other fitted step, by name
+        self.input_schema = (
+            None  # the columns after transforms and drops, with their types
+        )
+        self.columns = []  # how each base column is turned into features
+        self.fitted = {}  # every other fitted step, by name
         self.poly_support = None
         self.lv_support = None
         self.feature_names = []
-        self.history = None             # each group's last training rows, for window algorithms (sequence section)
+        self.history = None  # each group's last training rows, for window algorithms (sequence section)
 
     # raw rows
 
@@ -389,30 +448,51 @@ class FeaturePipeline:
             frame = pl.from_pandas(pd.DataFrame(frame).reset_index(drop=True))
         missing = [c for c in self.raw_schema if c not in frame.columns]
         if missing:
-            raise ValueError(f"The frame lacks columns the run was trained on: {missing}")
-        fractional = [c for c, dtype in self.raw_schema.items() if dtype.is_integer() and frame[c].dtype.is_float()
-                      and (frame[c].drop_nulls().drop_nans() % 1 != 0).any()]
+            raise ValueError(
+                f"The frame lacks columns the run was trained on: {missing}"
+            )
+        fractional = [
+            c
+            for c, dtype in self.raw_schema.items()
+            if dtype.is_integer()
+            and frame[c].dtype.is_float()
+            and (frame[c].drop_nulls().drop_nans() % 1 != 0).any()
+        ]
         if fractional:
-            raise ValueError(f"The frame has fractional values in columns training read as integers: {fractional}")
+            raise ValueError(
+                f"The frame has fractional values in columns training read as integers: {fractional}"
+            )
         try:
             return frame.select(list(self.raw_schema)).cast(self.raw_schema)
         except pl.exceptions.PolarsError as e:
-            raise ValueError(f"The frame's values do not fit the run's column types: {e}") from e
+            raise ValueError(
+                f"The frame's values do not fit the run's column types: {e}"
+            ) from e
 
     def prepare(self, frame):
         r"""Apply the run's transforms and drops to conformed raw rows, as training did before creating features."""
-        return drop_features(apply_transforms(SimpleNamespace(specs=self.specs), frame), self.specs['drop'])
+        return drop_features(
+            apply_transforms(SimpleNamespace(specs=self.specs), frame),
+            self.specs["drop"],
+        )
 
     # features
 
     def fit_transform(self, model, X, y_train):
         r"""Fit every step on the training rows ``X`` (transformed and dropped, as :meth:`prepare` returns them) and
-        return their features. Records the feature names, interaction support and low-variance mask in ``model``."""
-        if self.specs['tsne']:
-            raise ValueError("t-SNE cannot place rows it was not fitted on (scikit-learn's TSNE has no transform), so "
-                             "a run with t-SNE features could score its test rows only by fitting on them. "
-                             "Turn features.tsne off.")
-        y = y_train.to_numpy().ravel() if hasattr(y_train, 'to_numpy') else np.asarray(y_train).ravel()
+        return their features. Records the feature names, interaction support and low-variance mask in ``model``.
+        """
+        if self.specs["tsne"]:
+            raise ValueError(
+                "t-SNE cannot place rows it was not fitted on (scikit-learn's TSNE has no transform), so "
+                "a run with t-SNE features could score its test rows only by fitting on them. "
+                "Turn features.tsne off."
+            )
+        y = (
+            y_train.to_numpy().ravel()
+            if hasattr(y_train, "to_numpy")
+            else np.asarray(y_train).ravel()
+        )
         self.input_schema = dict(X.schema)
         logger.info("Original Features : %s", X.columns)
         logger.info("Feature Count     : %d", X.shape[1])
@@ -422,20 +502,26 @@ class FeaturePipeline:
         for i, fname in enumerate(X.columns):
             step, values = self._fit_column(i + 1, fname, X, y)
             self.columns.append(step)
-            if step['keep']:
+            if step["keep"]:
                 blocks.append(values)
-                names.extend(step['names'])
+                names.extend(step["names"])
             else:
-                logger.info("Feature %d: %s has no nonzero values in the training rows; dropped", i + 1, fname)
+                logger.info(
+                    "Feature %d: %s has no nonzero values in the training rows; dropped",
+                    i + 1,
+                    fname,
+                )
         features, derived = self._features(blocks, fit=True)
         names.extend(derived)
         features = self._interactions(features, names, y, fit=True)
         assert features.shape[1] == len(names), "Mismatched Features and Names"
         model.feature_names = names
         if self.poly_support is not None:
-            model.feature_map['poly_support'] = self.poly_support
+            model.feature_map["poly_support"] = self.poly_support
         features = remove_lv_features(model, features)
-        self.lv_support = model.feature_map.get('lv_support') if self.specs['lv_remove'] else None
+        self.lv_support = (
+            model.feature_map.get("lv_support") if self.specs["lv_remove"] else None
+        )
         self.feature_names = list(model.feature_names)
         return features
 
@@ -443,11 +529,13 @@ class FeaturePipeline:
         r"""The features of any rows (transformed and dropped, as :meth:`prepare` returns them), with every step as
         fitted on the training rows. Each row's features depend on that row alone."""
         if list(X.columns) != list(self.input_schema):
-            raise ValueError(f"The rows' columns {list(X.columns)} differ from training's {list(self.input_schema)}")
+            raise ValueError(
+                f"The rows' columns {list(X.columns)} differ from training's {list(self.input_schema)}"
+            )
         if X.height == 0:
             return np.empty((0, len(self.feature_names)))
         X = self._counted(X.cast(self.input_schema))
-        blocks = [self._apply_column(step, X) for step in self.columns if step['keep']]
+        blocks = [self._apply_column(step, X) for step in self.columns if step["keep"]]
         features, _ = self._features(blocks, fit=False)
         features = self._interactions(features, None, None, fit=False)
         if self.lv_support is not None:
@@ -458,88 +546,141 @@ class FeaturePipeline:
 
     def _counted(self, X):
         r"""Add the count features (row by row) and turn object columns into text."""
-        if self.specs['counts']:
-            X = X.with_columns(pl.sum_horizontal(pl.all().is_not_null()).alias('nan_count'))
+        if self.specs["counts"]:
+            X = X.with_columns(
+                pl.sum_horizontal(pl.all().is_not_null()).alias("nan_count")
+            )
             numeric_cols = [c for c in X.columns if X[c].dtype.is_numeric()]
             if numeric_cols:
-                X = X.with_columns([pl.sum_horizontal((pl.col(c) == i).cast(pl.Int32) for c in numeric_cols)
-                                    .alias(USEP.join(['count', str(i)])) for i in range(10)])
+                X = X.with_columns(
+                    [
+                        pl.sum_horizontal(
+                            (pl.col(c) == i).cast(pl.Int32) for c in numeric_cols
+                        ).alias(USEP.join(["count", str(i)]))
+                        for i in range(10)
+                    ]
+                )
         for col in X.columns:
             if X[col].dtype == pl.Object:
-                X = X.with_columns(pl.Series(col, [str(v) if v is not None else None for v in X[col].to_list()])
-                                   .cast(pl.Utf8))
+                X = X.with_columns(
+                    pl.Series(
+                        col,
+                        [str(v) if v is not None else None for v in X[col].to_list()],
+                    ).cast(pl.Utf8)
+                )
         return X
 
     def _fit_column(self, fnum, fname, X, y):
         r"""Decide how training's column ``fname`` becomes features, fit that on the training rows, and return the
         decision and the training rows' values."""
-        factors = self.specs['factors']
+        factors = self.specs["factors"]
         dtype = X[fname].dtype
         nunique = X[fname].n_unique()
-        step = {'name': fname, 'dtype': dtype}
+        step = {"name": fname, "dtype": dtype}
         if factors and fname in factors:
-            logger.info("Feature %d: %s is a factor of type %s with %d unique values", fnum, fname, dtype, nunique)
+            logger.info(
+                "Feature %d: %s is a factor of type %s with %d unique values",
+                fnum,
+                fname,
+                dtype,
+                nunique,
+            )
             try:
-                encoder = encoder_map[self.specs['encoder']](cols=[fname])
+                encoder = encoder_map[self.specs["encoder"]](cols=[fname])
             except KeyError:
-                raise ValueError("Unknown Encoder %s" % self.specs['encoder'])
-            step |= {'kind': 'factor', 'encoder': encoder, 'float': dtype.is_float()}
+                raise ValueError("Unknown Encoder %s" % self.specs["encoder"])
+            step |= {"kind": "factor", "encoder": encoder, "float": dtype.is_float()}
             values = np.asarray(encoder.fit_transform(self._factor_frame(step, X), y))
-            step['names'] = list(encoder.get_feature_names())
+            step["names"] = list(encoder.get_feature_names())
         elif dtype.is_numeric():
-            logger.info("Feature %d: %s is a numerical feature of type %s with %d unique values",
-                        fnum, fname, dtype, nunique)
-            imputer = new_imputer(dtype, self.specs['sentinel'])
+            logger.info(
+                "Feature %d: %s is a numerical feature of type %s with %d unique values",
+                fnum,
+                fname,
+                dtype,
+                nunique,
+            )
+            imputer = new_imputer(dtype, self.specs["sentinel"])
             values = imputer.fit_transform(column_values(X[fname], dtype))
             log = False
-            if self.specs['log_transform'] and np.all(values > 0):
+            if self.specs["log_transform"] and np.all(values > 0):
                 _, pvalue = sps.normaltest(values)
-                if pvalue <= self.specs['pvalue_level']:
-                    logger.info("Feature %d: %s is not normally distributed [p-value: %f]", fnum, fname, pvalue)
+                if pvalue <= self.specs["pvalue_level"]:
+                    logger.info(
+                        "Feature %d: %s is not normally distributed [p-value: %f]",
+                        fnum,
+                        fname,
+                        pvalue,
+                    )
                     values, log = np.log(values), True
-            step |= {'kind': 'numeric', 'imputer': imputer, 'log': log,
-                     'names': [USEP.join([fname, 'log']) if log else fname]}
+            step |= {
+                "kind": "numeric",
+                "imputer": imputer,
+                "log": log,
+                "names": [USEP.join([fname, "log"]) if log else fname],
+            }
         elif dtype == pl.Utf8 or dtype == pl.String:
-            logger.info("Feature %d: %s is a text feature with %d unique values", fnum, fname, nunique)
-            if self.specs['vectorize']:
-                logger.warning("Feature %d: %s => text vectorization is not available; factorizing", fnum, fname)
+            logger.info(
+                "Feature %d: %s is a text feature with %d unique values",
+                fnum,
+                fname,
+                nunique,
+            )
+            if self.specs["vectorize"]:
+                logger.warning(
+                    "Feature %d: %s => text vectorization is not available; factorizing",
+                    fnum,
+                    fname,
+                )
             text = X[fname].fill_null(NULLTEXT).to_list()
-            step |= {'kind': 'text', 'codes': {v: k for k, v in enumerate(pd.unique(np.asarray(text, dtype=object)))},
-                     'names': [USEP.join([fname, 'factor'])]}
+            step |= {
+                "kind": "text",
+                "codes": {
+                    v: k
+                    for k, v in enumerate(pd.unique(np.asarray(text, dtype=object)))
+                },
+                "names": [USEP.join([fname, "factor"])],
+            }
             values = self._apply_column(step, X)
         else:
             raise TypeError("Base Feature Error with unrecognized type %s" % dtype)
-        step['keep'] = bool(values.shape[0] == X.height and values.any())
+        step["keep"] = bool(values.shape[0] == X.height and values.any())
         return step, values
 
     def _factor_frame(self, step, X):
-        fname = step['name']
+        fname = step["name"]
         feature = X[fname].to_pandas()
-        if step['float']:
-            feature = feature.apply(float_factor, args=[self.specs['rounding']])
+        if step["float"]:
+            feature = feature.apply(float_factor, args=[self.specs["rounding"]])
         return pd.DataFrame({fname: feature})
 
     def _apply_column(self, step, X):
         r"""One base column's features for any rows, as fitted on the training rows."""
-        kind = step['kind']
-        if kind == 'factor':
-            return np.asarray(step['encoder'].transform(self._factor_frame(step, X)))
-        if kind == 'text':                          # a value training never saw gets -1
-            text = pd.Series(X[step['name']].fill_null(NULLTEXT).to_list(), dtype=object)
-            return text.map(step['codes']).fillna(-1).astype(np.int64).to_numpy()
-        values = step['imputer'].transform(column_values(X[step['name']], step['dtype']))
-        if step['log']:
+        kind = step["kind"]
+        if kind == "factor":
+            return np.asarray(step["encoder"].transform(self._factor_frame(step, X)))
+        if kind == "text":  # a value training never saw gets -1
+            text = pd.Series(
+                X[step["name"]].fill_null(NULLTEXT).to_list(), dtype=object
+            )
+            return text.map(step["codes"]).fillna(-1).astype(np.int64).to_numpy()
+        values = step["imputer"].transform(
+            column_values(X[step["name"]], step["dtype"])
+        )
+        if step["log"]:
             if not np.all(values > 0):
-                raise ValueError(f"Column {step['name']} was log-transformed in training, where all its values were "
-                                 "positive, but these rows have a value at or below zero")
+                raise ValueError(
+                    f"Column {step['name']} was log-transformed in training, where all its values were "
+                    "positive, but these rows have a value at or below zero"
+                )
             values = np.log(values)
         return values
 
-    def _step(self, name, make, X, fit, method='transform'):
+    def _step(self, name, make, X, fit, method="transform"):
         r"""Fit a new step on training rows (``fit``) or apply the fitted one."""
         if fit:
             self.fitted[name] = make()
-            if method == 'transform':
+            if method == "transform":
                 return self.fitted[name].fit_transform(X)
             self.fitted[name].fit(X)
         return getattr(self.fitted[name], method)(X)
@@ -551,56 +692,98 @@ class FeaturePipeline:
         n_rows = blocks[0].shape[0] if blocks else 0
         base = np.column_stack(blocks) if blocks else np.zeros((n_rows, 0))
         logger.info("New Feature Count : %d", base.shape[1])
-        if specs['scaler_option']:
+        if specs["scaler_option"]:
             makers = {Scalers.standard: StandardScaler, Scalers.minmax: MinMaxScaler}
-            if specs['scaler_type'] in makers:
+            if specs["scaler_type"] in makers:
                 logger.info("Scaling Base Features")
-                base = self._step('scaler', makers[specs['scaler_type']], base, fit)
+                base = self._step("scaler", makers[specs["scaler_type"]], base, fit)
             else:
-                logger.info("Unrecognized scaler: %s", specs['scaler_type'])
+                logger.info("Unrecognized scaler: %s", specs["scaler_type"])
         else:
             logger.info("Skipping Scaling")
         blocks, names = [base], []
-        if specs['numpy']:
+        if specs["numpy"]:
             logger.info("Creating NumPy Features")
-            stats = np.column_stack([base.sum(axis=1), base.mean(axis=1), base.std(axis=1), base.var(axis=1)])
+            stats = np.column_stack(
+                [
+                    base.sum(axis=1),
+                    base.mean(axis=1),
+                    base.std(axis=1),
+                    base.var(axis=1),
+                ]
+            )
             stats[np.isinf(stats)] = np.nan
-            stats = self._step('numpy_imputer', lambda: SimpleImputer(strategy='median', keep_empty_features=True),
-                               stats, fit)
-            blocks.append(self._step('numpy_scaler', StandardScaler, stats, fit))
-            names.extend(['sum', 'mean', 'std', 'var'])
-        if specs['scipy']:
+            stats = self._step(
+                "numpy_imputer",
+                lambda: SimpleImputer(strategy="median", keep_empty_features=True),
+                stats,
+                fit,
+            )
+            blocks.append(self._step("numpy_scaler", StandardScaler, stats, fit))
+            names.extend(["sum", "mean", "std", "var"])
+        if specs["scipy"]:
             logger.info("Creating SciPy Features")
             stats = scipy_row_statistics(base)
             stats[np.isinf(stats)] = np.nan
-            stats = self._step('scipy_imputer', lambda: SimpleImputer(strategy='median', keep_empty_features=True),
-                               stats, fit)
-            blocks.append(self._step('scipy_scaler', StandardScaler, stats, fit))
-            names.extend(['sp_geometric_mean', 'sp_kurtosis', 'sp_kurtosis_test', 'sp_normal_test', 'sp_skew',
-                          'sp_skew_test', 'sp_variation', 'sp_signal_to_noise', 'sp_standard_error_of_mean'])
-        if specs['clustering'] or specs['pca'] or specs['isomap']:
-            clean = np.nan_to_num(base.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+            stats = self._step(
+                "scipy_imputer",
+                lambda: SimpleImputer(strategy="median", keep_empty_features=True),
+                stats,
+                fit,
+            )
+            blocks.append(self._step("scipy_scaler", StandardScaler, stats, fit))
+            names.extend(
+                [
+                    "sp_geometric_mean",
+                    "sp_kurtosis",
+                    "sp_kurtosis_test",
+                    "sp_normal_test",
+                    "sp_skew",
+                    "sp_skew_test",
+                    "sp_variation",
+                    "sp_signal_to_noise",
+                    "sp_standard_error_of_mean",
+                ]
+            )
+        if specs["clustering"] or specs["pca"] or specs["isomap"]:
+            clean = np.nan_to_num(
+                base.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0
+            )
             if fit:
-                self.fitted['reduction_scaler'] = StandardScaler().fit(clean)
-            scaled = finite_scaled(base, self.fitted['reduction_scaler'])
-        if specs['clustering']:
+                self.fitted["reduction_scaler"] = StandardScaler().fit(clean)
+            scaled = finite_scaled(base, self.fitted["reduction_scaler"])
+        if specs["clustering"]:
             logger.info("Creating Clustering Features")
-            for k in range(specs['cluster_min'], specs['cluster_max'] + 1, specs['cluster_inc']):
-                make = lambda k=k: MiniBatchKMeans(n_clusters=k, random_state=specs['seed'], init='random')
-                blocks.append(self._step(f'cluster_{k}', make, scaled, fit, method='predict').reshape(-1, 1))
-                names.append(USEP.join(['cluster', str(k)]))
-        if specs['pca']:
+            for k in range(
+                specs["cluster_min"], specs["cluster_max"] + 1, specs["cluster_inc"]
+            ):
+                make = lambda k=k: MiniBatchKMeans(
+                    n_clusters=k, random_state=specs["seed"], init="random"
+                )
+                blocks.append(
+                    self._step(
+                        f"cluster_{k}", make, scaled, fit, method="predict"
+                    ).reshape(-1, 1)
+                )
+                names.append(USEP.join(["cluster", str(k)]))
+        if specs["pca"]:
             logger.info("Creating PCA Features")
-            for n in range(specs['pca_min'], specs['pca_max'] + 1, specs['pca_inc']):
-                make = lambda n=n: PCA(n_components=n, whiten=specs['pca_whiten'])
-                blocks.append(self._step(f'pca_{n}', make, scaled, fit))
-                names.extend(USEP.join(['pca', str(n), str(j + 1)]) for j in range(n))
-        if specs['isomap']:
+            for n in range(specs["pca_min"], specs["pca_max"] + 1, specs["pca_inc"]):
+                make = lambda n=n: PCA(n_components=n, whiten=specs["pca_whiten"])
+                blocks.append(self._step(f"pca_{n}", make, scaled, fit))
+                names.extend(USEP.join(["pca", str(n), str(j + 1)]) for j in range(n))
+        if specs["isomap"]:
             logger.info("Creating Isomap Features")
-            make = lambda: Isomap(n_neighbors=specs['iso_neighbors'], n_components=specs['iso_components'],
-                                  n_jobs=specs['n_jobs'])
-            blocks.append(self._step('isomap', make, scaled, fit))
-            names.extend(USEP.join(['isomap', str(i + 1)]) for i in range(specs['iso_components']))
+            make = lambda: Isomap(
+                n_neighbors=specs["iso_neighbors"],
+                n_components=specs["iso_components"],
+                n_jobs=specs["n_jobs"],
+            )
+            blocks.append(self._step("isomap", make, scaled, fit))
+            names.extend(
+                USEP.join(["isomap", str(i + 1)])
+                for i in range(specs["iso_components"])
+            )
         features = np.column_stack(blocks)
         logger.info("New Feature Count : %d", features.shape[1])
         return features, names
@@ -608,42 +791,57 @@ class FeaturePipeline:
     def _interactions(self, features, names, y, fit):
         r"""Append the scaled products of the features the training rows' univariate test selected."""
         specs = self.specs
-        if not specs['interactions']:
+        if not specs["interactions"]:
             logger.info("Skipping Interactions")
             return features
         if fit:
             logger.info("Generating Polynomial Features")
-            if specs['model_type'] == ModelType.regression:
-                selector = SelectPercentile(f_regression, percentile=specs['isample_pct'])
-            elif specs['model_type'] == ModelType.classification:
-                selector = SelectPercentile(f_classif, percentile=specs['isample_pct'])
+            if specs["model_type"] == ModelType.regression:
+                selector = SelectPercentile(
+                    f_regression, percentile=specs["isample_pct"]
+                )
+            elif specs["model_type"] == ModelType.classification:
+                selector = SelectPercentile(f_classif, percentile=specs["isample_pct"])
             else:
                 raise TypeError("Unknown model type when creating interactions")
             self.poly_support = selector.fit(features, y).get_support()
-        make = lambda: PolynomialFeatures(interaction_only=True, degree=specs['poly_degree'], include_bias=False)
-        products = self._step('poly', make, features[:, self.poly_support], fit)
+        make = lambda: PolynomialFeatures(
+            interaction_only=True, degree=specs["poly_degree"], include_bias=False
+        )
+        products = self._step("poly", make, features[:, self.poly_support], fit)
         if fit:
-            names.extend(self.fitted['poly'].get_feature_names_out())
-        products = self._step('poly_scaler', StandardScaler, products, fit)
+            names.extend(self.fitted["poly"].get_feature_names_out())
+        products = self._step("poly_scaler", StandardScaler, products, fit)
         logger.info("Polynomial Feature Count : %d", products.shape[1])
         return np.hstack((features, products))
 
 
 def scipy_row_statistics(features):
     r"""Each row's geometric mean, kurtosis, kurtosis test, normality test, skew, skew test, variation,
-    signal-to-noise ratio (mean over standard deviation, zero when the deviation is zero) and standard error."""
+    signal-to-noise ratio (mean over standard deviation, zero when the deviation is zero) and standard error.
+    """
     mean, sd = features.mean(axis=1), features.std(axis=1)
-    with np.errstate(divide='ignore', invalid='ignore'):
+    with np.errstate(divide="ignore", invalid="ignore"):
         signal_to_noise = np.where(sd == 0, 0.0, mean / sd)
-    return np.column_stack((sps.gmean(features, axis=1), sps.kurtosis(features, axis=1),
-                            sps.kurtosistest(features, axis=1)[0], sps.normaltest(features, axis=1)[0],
-                            sps.skew(features, axis=1), sps.skewtest(features, axis=1)[0],
-                            sps.variation(features, axis=1), signal_to_noise, sps.sem(features, axis=1)))
+    return np.column_stack(
+        (
+            sps.gmean(features, axis=1),
+            sps.kurtosis(features, axis=1),
+            sps.kurtosistest(features, axis=1)[0],
+            sps.normaltest(features, axis=1)[0],
+            sps.skew(features, axis=1),
+            sps.skewtest(features, axis=1)[0],
+            sps.variation(features, axis=1),
+            signal_to_noise,
+            sps.sem(features, axis=1),
+        )
+    )
 
 
 #
 # Function select_features_lofo
 #
+
 
 def select_features_lofo(model, algo, est):
     r"""Select LOFO features.
@@ -674,21 +872,20 @@ def select_features_lofo(model, algo, est):
 
     # Extract model data.
 
-    X_train = model.X_train
     y_train = model.y_train
 
     # Extract model parameters.
 
-    cv_folds = model.specs['cv_folds']
-    fs_univariate = model.specs['fs_univariate']
-    n_jobs = model.specs['n_jobs']
-    scorer = model.specs['scorer']
-    target = model.specs['target']
-    
+    cv_folds = model.specs["cv_folds"]
+    fs_univariate = model.specs["fs_univariate"]
+    n_jobs = model.specs["n_jobs"]
+    scorer = model.specs["scorer"]
+    target = model.specs["target"]
+
     # Filter features with preliminary univariate support.
 
     if fs_univariate:
-        support_uni = model.feature_map['support_uni']
+        support_uni = model.feature_map["support_uni"]
         X_fs = tabular(model, model.X_train)[:, support_uni].copy()
         fnames = list(itertools.compress(model.feature_names, support_uni))
     else:
@@ -699,7 +896,7 @@ def select_features_lofo(model, algo, est):
 
     X_df = pd.DataFrame(X_fs, columns=fnames)
     # Convert y_train to pandas if it's a Polars DataFrame (lofo requires pandas)
-    y_train_pd = y_train.to_pandas() if hasattr(y_train, 'to_pandas') else y_train
+    y_train_pd = y_train.to_pandas() if hasattr(y_train, "to_pandas") else y_train
     df = pd.concat([X_df, y_train_pd], axis=1)
     dataset = lofo.Dataset(df=df, target=target, features=fnames)
 
@@ -707,24 +904,25 @@ def select_features_lofo(model, algo, est):
     # Clone estimator and reduce threading to avoid contention with LOFO parallelism
 
     lofo_est = clone(est)
-    thread_params = ['n_jobs', 'nthread', 'thread_count']
+    thread_params = ["n_jobs", "nthread", "thread_count"]
 
     def get_valid_init_params(estimator):
         """Get params that are actually in the estimator's __init__ signature."""
         import inspect
+
         try:
             sig = inspect.signature(estimator.__class__.__init__)
-            return set(sig.parameters.keys()) - {'self'}
+            return set(sig.parameters.keys()) - {"self"}
         except (ValueError, TypeError):
             return set()
 
     if isinstance(lofo_est, Pipeline):
-        inner_est = lofo_est.named_steps.get('estimator')
+        inner_est = lofo_est.named_steps.get("estimator")
         if inner_est:
             valid_params = get_valid_init_params(inner_est)
             for param in thread_params:
                 if param in valid_params:
-                    lofo_est.set_params(**{f'estimator__{param}': 1})
+                    lofo_est.set_params(**{f"estimator__{param}": 1})
     else:
         valid_params = get_valid_init_params(lofo_est)
         for param in thread_params:
@@ -733,12 +931,20 @@ def select_features_lofo(model, algo, est):
 
     cv = KFold(n_splits=cv_folds, shuffle=False)
     # Suppress LOFO's generic multithreading warning and stdout noise from multiprocessing
-    import warnings
     import sys
+    import warnings
+
     with warnings.catch_warnings():
-        warnings.filterwarnings('ignore', message='.*multithreaded.*', category=UserWarning)
-        lofo_imp = lofo.LOFOImportance(dataset, model=lofo_est, cv=cv, scoring=scorer,
-                                       n_jobs=worker_jobs(n_jobs, lofo_est))
+        warnings.filterwarnings(
+            "ignore", message=".*multithreaded.*", category=UserWarning
+        )
+        lofo_imp = lofo.LOFOImportance(
+            dataset,
+            model=lofo_est,
+            cv=cv,
+            scoring=scorer,
+            n_jobs=worker_jobs(n_jobs, lofo_est),
+        )
     # Suppress None outputs from LOFO's multiprocessing (redirect at fd level for child processes)
     stdout_fd = sys.stdout.fileno()
     old_stdout_fd = os.dup(stdout_fd)
@@ -750,12 +956,12 @@ def select_features_lofo(model, algo, est):
         os.dup2(old_stdout_fd, stdout_fd)
         os.close(old_stdout_fd)
         os.close(devnull)
-    importance_df.sort_values('importance_mean', ascending=False, inplace=True)
-    
+    importance_df.sort_values("importance_mean", ascending=False, inplace=True)
+
     # Filter the feature names and store.
-    
-    importance_df = importance_df[importance_df['importance_mean'] > 0.0]
-    feature_names_lofo = importance_df['feature'].tolist()
+
+    importance_df = importance_df[importance_df["importance_mean"] > 0.0]
+    feature_names_lofo = importance_df["feature"].tolist()
     model.lofo_df[algo] = importance_df.copy()
 
     # Create the support vector
@@ -767,7 +973,7 @@ def select_features_lofo(model, algo, est):
     # Record the support vector
 
     logger.info("Saving LOFO Support")
-    model.feature_map['support_lofo', algo] = support
+    model.feature_map["support_lofo", algo] = support
 
     # Count the number of new features.
 
@@ -781,6 +987,7 @@ def select_features_lofo(model, algo, est):
 #
 # Function select_features_univariate
 #
+
 
 def select_features_univariate(model):
     r"""Select features with univariate selection.
@@ -807,28 +1014,29 @@ def select_features_univariate(model):
 
     # Extract model data.
 
-    X_train = tabular(model, model.X_train)       # never the raw window block
+    X_train = tabular(model, model.X_train)  # never the raw window block
     y_train = model.y_train
 
     # Extract model parameters.
 
-    fs_uni_pct = model.specs['fs_uni_pct']
-    fs_uni_score_func = model.specs['fs_uni_score_func']
+    fs_uni_pct = model.specs["fs_uni_pct"]
+    fs_uni_score_func = model.specs["fs_uni_score_func"]
 
     # Select top features based on percentile.
 
-    fs = SelectPercentile(score_func=fs_uni_score_func,
-                          percentile=fs_uni_pct)
+    fs = SelectPercentile(score_func=fs_uni_score_func, percentile=fs_uni_pct)
 
     # Perform feature selection and get the support mask
-    y_train_np = y_train.to_numpy().ravel() if hasattr(y_train, 'to_numpy') else y_train.ravel()
+    y_train_np = (
+        y_train.to_numpy().ravel() if hasattr(y_train, "to_numpy") else y_train.ravel()
+    )
     fsfit = fs.fit(X_train, y_train_np)
     support = fsfit.get_support()
 
     # Record the support vector
 
     logger.info("Saving Univariate Support")
-    model.feature_map['support_uni'] = support
+    model.feature_map["support_uni"] = support
 
     # Count the number of new features.
 
@@ -840,9 +1048,9 @@ def select_features_univariate(model):
 
     feature_names = list(itertools.compress(model.feature_names, support))
     assert X_train_new.shape[1] == len(feature_names), "Mismatched Features and Names"
-    
+
     # Propagate features name to each algorithm.
-    
+
     for algo in model.algolist:
         model.fnames_algo[algo] = feature_names
 
@@ -853,6 +1061,7 @@ def select_features_univariate(model):
 #
 # Function save_features
 #
+
 
 def save_features(model, X_train, X_test, y_train=None, y_test=None):
     r"""Save new features to the model.
@@ -893,6 +1102,7 @@ def save_features(model, X_train, X_test, y_train=None, y_test=None):
 # Function drop_features
 #
 
+
 def drop_features(X, drop):
     r"""Drop any specified features.
 
@@ -929,6 +1139,7 @@ def drop_features(X, drop):
 # Function remove_lv_features
 #
 
+
 def remove_lv_features(model, X):
     r"""Remove low-variance features, fitting the variance mask on ``X`` (the training rows) and recording it in
     ``model.feature_map['lv_support']``.
@@ -957,8 +1168,8 @@ def remove_lv_features(model, X):
 
     # Extract model parameters
 
-    lv_remove = model.specs['lv_remove']
-    lv_threshold = model.specs['lv_threshold']
+    lv_remove = model.specs["lv_remove"]
+    lv_threshold = model.specs["lv_threshold"]
 
     # Remove low-variance features
 
@@ -968,10 +1179,10 @@ def remove_lv_features(model, X):
         selector = VarianceThreshold(threshold=lv_threshold)
         selector.fit(X)
         support = selector.get_support()
-        model.feature_map['lv_support'] = support
+        model.feature_map["lv_support"] = support
         X_reduced = X[:, support]
         feature_names = list(itertools.compress(model.feature_names, support))
-        model.feature_names = feature_names       # later stages read the reduced names
+        model.feature_names = feature_names  # later stages read the reduced names
         for algo in model.algolist:
             model.fnames_algo[algo] = feature_names
         logger.info("Reduced Feature Count   : %d", X_reduced.shape[1])

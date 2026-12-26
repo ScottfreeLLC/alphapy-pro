@@ -66,18 +66,50 @@ logger = logging.getLogger(__name__)
 
 MASK = "_mask"
 CHANNELS = ("open", "high", "low", "close", "volume", MASK)
-CONSTANTS = (-30.0, -10.0, -5.0, -2.0, -1.0, -0.5, -0.01, 0.01, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0)
+CONSTANTS = (
+    -30.0,
+    -10.0,
+    -5.0,
+    -2.0,
+    -1.0,
+    -0.5,
+    -0.01,
+    0.01,
+    0.5,
+    1.0,
+    2.0,
+    5.0,
+    10.0,
+    30.0,
+)
 TIME_SPANS = (1, 2, 3, 5, 10, 20, 30, 40, 50)
 
 UNARY = ("Abs", "Log", "Sign", "Neg")
 BINARY = ("Add", "Sub", "Mul", "Div", "Greater", "Less")
-ROLLING = ("Ref", "Mean", "Sum", "Std", "Var", "Max", "Min", "Med", "Mad", "Delta", "WMA", "EMA")
+ROLLING = (
+    "Ref",
+    "Mean",
+    "Sum",
+    "Std",
+    "Var",
+    "Max",
+    "Min",
+    "Med",
+    "Mad",
+    "Delta",
+    "WMA",
+    "EMA",
+)
 ROLLING_PAIR = ("Cov", "Corr")
-ARITY = {**{o: 1 for o in UNARY}, **{o: 2 for o in BINARY}, **{o: 2 for o in ROLLING},
-         **{o: 3 for o in ROLLING_PAIR}}
+ARITY = {
+    **{o: 1 for o in UNARY},
+    **{o: 2 for o in BINARY},
+    **{o: 2 for o in ROLLING},
+    **{o: 3 for o in ROLLING_PAIR},
+}
 
-INVALID_REWARD = -1.0      # the paper's reward for an expression that cannot be evaluated
-DUPLICATE_CORR = 0.9999    # standardised values this correlated with a pool formula are the same formula
+INVALID_REWARD = -1.0  # the paper's reward for an expression that cannot be evaluated
+DUPLICATE_CORR = 0.9999  # standardised values this correlated with a pool formula are the same formula
 _TINY = 1e-8
 _HUGE = 1e10
 
@@ -86,6 +118,7 @@ _HUGE = 1e10
 # Expressions: a tree is a channel name (str), a constant (float), or (operator, *operands), the last operand of a
 # rolling operator being its time span (int).
 #
+
 
 def to_string(tree) -> str:
     if isinstance(tree, str):
@@ -97,7 +130,9 @@ def to_string(tree) -> str:
 
 def parse(text: str):
     """The tree of a formula written as ``to_string`` writes it, e.g. ``"Div(Mean(close, 5), Ref(close, 10))"``."""
-    tokens = re.findall(r"[A-Za-z_][A-Za-z_0-9]*|-?\d+(?:\.\d*)?(?:e-?\d+)?|[(),]", text)
+    tokens = re.findall(
+        r"[A-Za-z_][A-Za-z_0-9]*|-?\d+(?:\.\d*)?(?:e-?\d+)?|[(),]", text
+    )
     pos = 0
 
     def node():
@@ -112,7 +147,7 @@ def parse(text: str):
             while tokens[pos] == ",":
                 pos += 1
                 args.append(node())
-            pos += 1                                     # ")"
+            pos += 1  # ")"
             if len(args) != ARITY[tok]:
                 raise ValueError(f"{tok} takes {ARITY[tok]} operands")
             if tok in ROLLING or tok in ROLLING_PAIR:
@@ -136,7 +171,7 @@ def _finite(x):
 def _shift(x, d):
     out = np.full_like(x, np.nan)
     if d < x.shape[1]:
-        out[:, d:] = x[:, :x.shape[1] - d]
+        out[:, d:] = x[:, : x.shape[1] - d]
     return out
 
 
@@ -144,7 +179,7 @@ def _rolling(x, d, fn):
     """``fn`` over each run of the last ``d`` bars (axis -1 of the strided view, oldest first), missing before."""
     out = np.full_like(x, np.nan)
     if d <= x.shape[1]:
-        out[:, d - 1:] = fn(np.lib.stride_tricks.sliding_window_view(x, d, axis=1))
+        out[:, d - 1 :] = fn(np.lib.stride_tricks.sliding_window_view(x, d, axis=1))
     return out
 
 
@@ -166,8 +201,13 @@ def _apply(op, args):
         a, b = args
         if op == "Div":
             return a / np.where(np.abs(b) > _TINY, b, np.nan)
-        return {"Add": np.add, "Sub": np.subtract, "Mul": np.multiply,
-                "Greater": np.maximum, "Less": np.minimum}[op](a, b)
+        return {
+            "Add": np.add,
+            "Sub": np.subtract,
+            "Mul": np.multiply,
+            "Greater": np.maximum,
+            "Less": np.minimum,
+        }[op](a, b)
     x, d = args[0], args[-1]
     if op == "Ref":
         return _shift(x, d)
@@ -188,25 +228,34 @@ def _apply(op, args):
     if op == "Med":
         return _rolling(x, d, lambda v: np.median(v, axis=-1))
     if op == "Mad":
-        return _rolling(x, d, lambda v: np.abs(v - v.mean(axis=-1, keepdims=True)).mean(axis=-1))
-    if op == "WMA":                                       # linear weights, the latest bar heaviest
+        return _rolling(
+            x, d, lambda v: np.abs(v - v.mean(axis=-1, keepdims=True)).mean(axis=-1)
+        )
+    if op == "WMA":  # linear weights, the latest bar heaviest
         return _weighted(x, d, np.arange(1, d + 1))
-    if op == "EMA":                                       # smoothing 2 / (d + 1), truncated to d bars
+    if op == "EMA":  # smoothing 2 / (d + 1), truncated to d bars
         alpha = 2.0 / (d + 1)
         return _weighted(x, d, (1 - alpha) ** np.arange(d - 1, -1, -1))
     y = args[1]
     if op == "Cov":
-        return _rolling(x * y, d, lambda v: v.mean(axis=-1)) - _rolling(x, d, lambda v: v.mean(axis=-1)) * \
-            _rolling(y, d, lambda v: v.mean(axis=-1))
+        return _rolling(x * y, d, lambda v: v.mean(axis=-1)) - _rolling(
+            x, d, lambda v: v.mean(axis=-1)
+        ) * _rolling(y, d, lambda v: v.mean(axis=-1))
 
-    def corr(v):                                          # v: (rows, bars, 2, d)
+    def corr(v):  # v: (rows, bars, 2, d)
         c = v - v.mean(axis=-1, keepdims=True)
         den = np.sqrt((c[..., 0, :] ** 2).sum(-1) * (c[..., 1, :] ** 2).sum(-1))
-        return (c[..., 0, :] * c[..., 1, :]).sum(-1) / np.where(den > _TINY, den, np.nan)
+        return (c[..., 0, :] * c[..., 1, :]).sum(-1) / np.where(
+            den > _TINY, den, np.nan
+        )
 
     out = np.full_like(x, np.nan)
     if d <= x.shape[1]:
-        out[:, d - 1:] = corr(np.lib.stride_tricks.sliding_window_view(np.stack([x, y], axis=2), d, axis=1))
+        out[:, d - 1 :] = corr(
+            np.lib.stride_tricks.sliding_window_view(
+                np.stack([x, y], axis=2), d, axis=1
+            )
+        )
     return out
 
 
@@ -220,7 +269,11 @@ def evaluate(formula, windows, channels=CHANNELS, fill=None) -> np.ndarray:
     names = list(channels)
     if windows.ndim != 3 or windows.shape[1] != len(names):
         raise ValueError(f"Windows of shape {windows.shape} for channels {names}")
-    present = windows[:, names.index(MASK), :] > 0.5 if MASK in names else np.ones(windows.shape[::2], dtype=bool)
+    present = (
+        windows[:, names.index(MASK), :] > 0.5
+        if MASK in names
+        else np.ones(windows.shape[::2], dtype=bool)
+    )
     width = windows.shape[2]
 
     def walk(node):
@@ -229,7 +282,12 @@ def evaluate(formula, windows, channels=CHANNELS, fill=None) -> np.ndarray:
         if isinstance(node, (int, float)):
             return np.full((len(windows), width), float(node))
         op, *operands = node
-        args = [walk(a) for a in (operands[:-1] if op in ROLLING or op in ROLLING_PAIR else operands)]
+        args = [
+            walk(a)
+            for a in (
+                operands[:-1] if op in ROLLING or op in ROLLING_PAIR else operands
+            )
+        ]
         if op in ROLLING or op in ROLLING_PAIR:
             args.append(int(operands[-1]))
         return _finite(_apply(op, args))
@@ -238,13 +296,14 @@ def evaluate(formula, windows, channels=CHANNELS, fill=None) -> np.ndarray:
         with np.errstate(all="ignore"):
             value = walk(tree)[:, -1]
     finally:
-        walk = None     # the recursive closure refers to itself; break the cycle so the float64 windows free at once
+        walk = None  # the recursive closure refers to itself; break the cycle so the float64 windows free at once
     return value if fill is None else np.where(np.isnan(value), fill, value)
 
 
 #
 # Tokens and the grammar mask
 #
+
 
 class _Grammar:
     """Token vocabulary and the rules that keep a reverse Polish sequence a completable expression.
@@ -257,8 +316,13 @@ class _Grammar:
 
     def __init__(self, features, spans, max_length):
         self.max_length = max_length
-        self.tokens = ([("sep", None)] + [("feature", f) for f in features] + [("const", c) for c in CONSTANTS]
-                       + [("span", d) for d in spans] + [("op", o) for o in UNARY + BINARY + ROLLING + ROLLING_PAIR])
+        self.tokens = (
+            [("sep", None)]
+            + [("feature", f) for f in features]
+            + [("const", c) for c in CONSTANTS]
+            + [("span", d) for d in spans]
+            + [("op", o) for o in UNARY + BINARY + ROLLING + ROLLING_PAIR]
+        )
         self.n = len(self.tokens)
 
     @staticmethod
@@ -279,12 +343,16 @@ class _Grammar:
         top = stack[-1] if stack else None
         if kind == "sep":
             return stack == ("x",)
-        if top == "t":                       # a time span must be consumed by a rolling operator now
+        if top == "t":  # a time span must be consumed by a rolling operator now
             if kind != "op":
                 return False
             if value in ROLLING:
                 return len(stack) >= 2 and stack[-2] == "x"
-            return value in ROLLING_PAIR and len(stack) >= 3 and stack[-2] == stack[-3] == "x"
+            return (
+                value in ROLLING_PAIR
+                and len(stack) >= 3
+                and stack[-2] == stack[-3] == "x"
+            )
         if kind == "feature":
             return True
         if kind == "const":
@@ -295,7 +363,7 @@ class _Grammar:
             return top == "x"
         if value in BINARY:
             return len(stack) >= 2 and "x" in stack[-2:]
-        return False                         # rolling operators need a time span on top
+        return False  # rolling operators need a time span on top
 
     @staticmethod
     def need(stack):
@@ -336,6 +404,7 @@ class _Grammar:
 # The pool of formulas and its linear combination
 #
 
+
 class _Pool:
     """At most ``size`` formulas, standardised on the fit rows, combined by least squares on the standardised target."""
 
@@ -343,8 +412,13 @@ class _Pool:
         self.windows, self.channels, self.size = windows, channels, size
         self.y = (y - y.mean()) / y.std()
         self.n = len(y)
-        self.formulas, self.fills = [], []              # fills: (mean, lowest, highest) on the fit rows
-        self.values = np.empty((self.n, 0))            # standardised values, one column per formula
+        self.formulas, self.fills = (
+            [],
+            [],
+        )  # fills: (mean, lowest, highest) on the fit rows
+        self.values = np.empty(
+            (self.n, 0)
+        )  # standardised values, one column per formula
         self.weights = np.empty(0)
         self.ic = 0.0
 
@@ -364,13 +438,20 @@ class _Pool:
         finite = ~np.isnan(raw)
         if not finite.any():
             return INVALID_REWARD
-        fill = (float(raw[finite].mean()), float(raw[finite].min()), float(raw[finite].max()))
+        fill = (
+            float(raw[finite].mean()),
+            float(raw[finite].min()),
+            float(raw[finite].max()),
+        )
         raw = np.where(finite, raw, fill[0])
         sd = raw.std()
-        if not sd > 1e-5 * max(1.0, abs(fill[0])):    # transform returns float32
+        if not sd > 1e-5 * max(1.0, abs(fill[0])):  # transform returns float32
             return INVALID_REWARD
         z = (raw - raw.mean()) / sd
-        if self.formulas and np.max(np.abs(self.values.T @ z / self.n)) >= DUPLICATE_CORR:
+        if (
+            self.formulas
+            and np.max(np.abs(self.values.T @ z / self.n)) >= DUPLICATE_CORR
+        ):
             return 0.0
         formulas, fills = self.formulas + [text], self.fills + [fill]
         values = np.column_stack([self.values, z])
@@ -378,16 +459,27 @@ class _Pool:
         if len(formulas) > self.size:
             drop = int(np.argmin(np.abs(w)))
             keep = [i for i in range(len(formulas)) if i != drop]
-            formulas, fills, values = [formulas[i] for i in keep], [fills[i] for i in keep], values[:, keep]
+            formulas, fills, values = (
+                [formulas[i] for i in keep],
+                [fills[i] for i in keep],
+                values[:, keep],
+            )
             w, ic = self._fit(values)
         gain = ic - self.ic
-        self.formulas, self.fills, self.values, self.weights, self.ic = formulas, fills, values, w, ic
+        self.formulas, self.fills, self.values, self.weights, self.ic = (
+            formulas,
+            fills,
+            values,
+            w,
+            ic,
+        )
         return gain
 
 
 #
 # The environment and the policy's feature extractor (built lazily: gymnasium and torch are optional)
 #
+
 
 def _environment(grammar, pool):
     import gymnasium as gym
@@ -398,14 +490,15 @@ def _environment(grammar, pool):
         def __init__(self):
             self.action_space = gym.spaces.Discrete(grammar.n)
             # token ids + 2, after a begin marker (1); 0 pads
-            self.observation_space = gym.spaces.Box(0, grammar.n + 1, shape=(grammar.max_length + 1,),
-                                                    dtype=np.int64)
+            self.observation_space = gym.spaces.Box(
+                0, grammar.n + 1, shape=(grammar.max_length + 1,), dtype=np.int64
+            )
             self.invalid = self.episodes = 0
 
         def _obs(self):
             obs = np.zeros(grammar.max_length + 1, dtype=np.int64)
             obs[0] = 1
-            obs[1:len(self.ids) + 1] = np.asarray(self.ids, dtype=np.int64) + 2
+            obs[1 : len(self.ids) + 1] = np.asarray(self.ids, dtype=np.int64) + 2
             return obs
 
         def reset(self, *, seed=None, options=None):
@@ -442,12 +535,16 @@ def _extractor_class():
         def __init__(self, observation_space, n_tokens, hidden=128):
             super().__init__(observation_space, features_dim=hidden)
             self.embed = nn.Embedding(n_tokens + 2, hidden, padding_idx=0)
-            self.lstm = nn.LSTM(hidden, hidden, num_layers=2, dropout=0.1, batch_first=True)
+            self.lstm = nn.LSTM(
+                hidden, hidden, num_layers=2, dropout=0.1, batch_first=True
+            )
 
         def forward(self, obs):
             ids = obs.long()
             out, _ = self.lstm(self.embed(ids))
-            last = (ids > 0).sum(dim=1) - 1                 # the latest token (the begin marker when empty)
+            last = (ids > 0).sum(
+                dim=1
+            ) - 1  # the latest token (the begin marker when empty)
             return out[torch.arange(len(ids)), last]
 
     return TokenLSTM
@@ -456,6 +553,7 @@ def _extractor_class():
 #
 # The learner
 #
+
 
 class FormulaSearchLearner:
     """Feature learner for ``LearnedFeatureClassifier``: fit searches formulas on the given rows; transform evaluates
@@ -468,14 +566,37 @@ class FormulaSearchLearner:
     first and second half of training, that wrote an invalid formula.
     """
 
-    def __init__(self, pool_size=10, total_timesteps=20000, max_formula_length=20, channels=CHANNELS,
-                 time_spans=None, n_steps=1024, batch_size=128, n_epochs=10, learning_rate=3e-4, ent_coef=0.01,
-                 hidden=128, device="cpu", torch_threads=1, random_state=0, n_jobs=1):
-        self.pool_size, self.total_timesteps, self.max_formula_length = pool_size, total_timesteps, max_formula_length
+    def __init__(
+        self,
+        pool_size=10,
+        total_timesteps=20000,
+        max_formula_length=20,
+        channels=CHANNELS,
+        time_spans=None,
+        n_steps=1024,
+        batch_size=128,
+        n_epochs=10,
+        learning_rate=3e-4,
+        ent_coef=0.01,
+        hidden=128,
+        device="cpu",
+        torch_threads=1,
+        random_state=0,
+        n_jobs=1,
+    ):
+        self.pool_size, self.total_timesteps, self.max_formula_length = (
+            pool_size,
+            total_timesteps,
+            max_formula_length,
+        )
         self.channels, self.time_spans = tuple(channels), time_spans
         self.n_steps, self.batch_size, self.n_epochs = n_steps, batch_size, n_epochs
         self.learning_rate, self.ent_coef, self.hidden = learning_rate, ent_coef, hidden
-        self.device, self.torch_threads, self.random_state = device, torch_threads, random_state
+        self.device, self.torch_threads, self.random_state = (
+            device,
+            torch_threads,
+            random_state,
+        )
 
     def fit(self, windows, y):
         import torch
@@ -484,7 +605,9 @@ class FormulaSearchLearner:
         windows = np.asarray(windows, dtype=np.float32)
         y = np.asarray(y, dtype=np.float64).ravel()
         if windows.ndim != 3 or windows.shape[1] != len(self.channels):
-            raise ValueError(f"Windows of shape {windows.shape} for channels {list(self.channels)}")
+            raise ValueError(
+                f"Windows of shape {windows.shape} for channels {list(self.channels)}"
+            )
         if len(y) != len(windows) or not y.std() > 0:
             raise ValueError("The target needs one varying value per window")
         width = windows.shape[2]
@@ -497,41 +620,72 @@ class FormulaSearchLearner:
         # Whole rollouts that add up to the budget (learn() runs whole rollouts).
         rollouts = max(1, round(self.total_timesteps / self.n_steps))
         n_steps = max(2, self.total_timesteps // rollouts)
-        saved = random.getstate(), np.random.get_state(), torch.get_rng_state()   # sb3 seeds the global generators
+        saved = (
+            random.getstate(),
+            np.random.get_state(),
+            torch.get_rng_state(),
+        )  # sb3 seeds the global generators
         threads = torch.get_num_threads()
-        torch.set_num_threads(self.torch_threads)    # LightGBM's and torch's OpenMP (see alphapy.networks)
+        torch.set_num_threads(
+            self.torch_threads
+        )  # LightGBM's and torch's OpenMP (see alphapy.networks)
         halves = []
         try:
             model = MaskablePPO(
-                "MlpPolicy", env, n_steps=n_steps, batch_size=min(self.batch_size, n_steps), n_epochs=self.n_epochs,
-                learning_rate=self.learning_rate, ent_coef=self.ent_coef, gamma=1.0, clip_range=0.2,
-                seed=self.random_state, device=self.device, verbose=0,
-                policy_kwargs=dict(features_extractor_class=_extractor_class(),
-                                   features_extractor_kwargs=dict(n_tokens=grammar.n, hidden=self.hidden),
-                                   net_arch=dict(pi=[64, 64], vf=[64, 64])))
+                "MlpPolicy",
+                env,
+                n_steps=n_steps,
+                batch_size=min(self.batch_size, n_steps),
+                n_epochs=self.n_epochs,
+                learning_rate=self.learning_rate,
+                ent_coef=self.ent_coef,
+                gamma=1.0,
+                clip_range=0.2,
+                seed=self.random_state,
+                device=self.device,
+                verbose=0,
+                policy_kwargs=dict(
+                    features_extractor_class=_extractor_class(),
+                    features_extractor_kwargs=dict(
+                        n_tokens=grammar.n, hidden=self.hidden
+                    ),
+                    net_arch=dict(pi=[64, 64], vf=[64, 64]),
+                ),
+            )
             for part in (rollouts // 2, rollouts - rollouts // 2):
                 if part:
                     before = env.invalid, env.episodes
                     model.learn(part * n_steps, reset_num_timesteps=False)
-                    halves.append((env.invalid - before[0]) / max(1, env.episodes - before[1]))
+                    halves.append(
+                        (env.invalid - before[0]) / max(1, env.episodes - before[1])
+                    )
         finally:
             torch.set_num_threads(threads)
             random.setstate(saved[0])
             np.random.set_state(saved[1])
             torch.set_rng_state(saved[2])
         if not pool.formulas:
-            raise RuntimeError("Formula search found no valid formula; raise total_timesteps")
+            raise RuntimeError(
+                "Formula search found no valid formula; raise total_timesteps"
+            )
         self.formulas_ = list(pool.formulas)
         self.fills_ = [f[0] for f in pool.fills]
         self.ranges_ = [f[1:] for f in pool.fills]
         self.weights_ = pool.weights.copy()
         self.ic_, self.invalid_share_, self.episodes_ = pool.ic, halves, env.episodes
         self.timesteps_ = rollouts * n_steps
-        logger.info("Formula search: %d episodes, pool IC %.4f, formulas %s", env.episodes, pool.ic, self.formulas_)
+        logger.info(
+            "Formula search: %d episodes, pool IC %.4f, formulas %s",
+            env.episodes,
+            pool.ic,
+            self.formulas_,
+        )
         return self
 
     def transform(self, windows):
         windows = np.asarray(windows, dtype=np.float32)
-        columns = [np.clip(evaluate(f, windows, self.channels, fill=fill), *bounds)
-                   for f, fill, bounds in zip(self.formulas_, self.fills_, self.ranges_)]
+        columns = [
+            np.clip(evaluate(f, windows, self.channels, fill=fill), *bounds)
+            for f, fill, bounds in zip(self.formulas_, self.fills_, self.ranges_)
+        ]
         return np.column_stack(columns).astype(np.float32)

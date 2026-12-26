@@ -28,7 +28,6 @@
 
 from enum import Enum, unique
 
-
 #
 # Global Variables
 #
@@ -38,16 +37,16 @@ from enum import Enum, unique
 # Delimiters
 #
 
-BSEP = ' '
-CSEP = ':'
-ESEP = '='
-PSEP = '.'
-SSEP = '/'
-USEP = '_'
-LOFF = '['
-ROFF = ']'
-CARET = '^'
-ATSIGN = '@'
+BSEP = " "
+CSEP = ":"
+ESEP = "="
+PSEP = "."
+SSEP = "/"
+USEP = "_"
+LOFF = "["
+ROFF = "]"
+CARET = "^"
+ATSIGN = "@"
 
 
 #
@@ -63,28 +62,29 @@ Q3 = 0.75
 # String Constants
 #
 
-NULLTEXT = 'NULLTEXT'
-WILDCARD = '*'
+NULLTEXT = "NULLTEXT"
+WILDCARD = "*"
 
 
 #
 # Dictionaries
 #
 
-SUBJECTS = ['crypto', 'etf', 'forex', 'future', 'index', 'option', 'stock']
+SUBJECTS = ["crypto", "etf", "forex", "future", "index", "option", "stock"]
 
 
 #
 # Pandas Time Offset Aliases
 #
 
-PD_INTRADAY_OFFSETS = ['H', 'T', 'min', 'S', 'L', 'ms', 'U', 'us', 'N']
-PD_DAILY_OFFSETS = ['D', 'W', 'M', 'Q', 'A']
+PD_INTRADAY_OFFSETS = ["H", "T", "min", "S", "L", "ms", "U", "us", "N"]
+PD_DAILY_OFFSETS = ["D", "W", "M", "Q", "A"]
 
 
 #
 # Encoder Types
 #
+
 
 @unique
 class Encoders(Enum):
@@ -97,6 +97,7 @@ class Encoders(Enum):
     .. [ENC] https://github.com/scikit-learn-contrib/categorical-encoding
 
     """
+
     backdiff = 1
     basen = 2
     binary = 3
@@ -118,6 +119,7 @@ class Encoders(Enum):
 # Model Types
 #
 
+
 @unique
 class ModelType(Enum):
     """AlphaPy Model Types.
@@ -126,6 +128,7 @@ class ModelType(Enum):
        implemented.
 
     """
+
     classification = 1
     ranking = 2
     multiclass = 3
@@ -135,6 +138,7 @@ class ModelType(Enum):
 #
 # Objective Functions
 #
+
 
 @unique
 class Objective(Enum):
@@ -146,6 +150,7 @@ class Objective(Enum):
     is minimized.
 
     """
+
     maximize = 1
     minimize = 2
 
@@ -154,11 +159,11 @@ class Objective(Enum):
 # Partition Types
 #
 
+
 @unique
 class Partition(Enum):
-    """AlphaPy Partitions.
+    """AlphaPy Partitions."""
 
-    """
     train = 1
     test = 2
 
@@ -167,19 +172,18 @@ class Partition(Enum):
 # Datasets
 #
 
-datasets = {Partition.train    : 'train',
-            Partition.test     : 'test'}
+datasets = {Partition.train: "train", Partition.test: "test"}
 
 
 #
 # Pivot Types
 #
 
+
 @unique
 class PivotType(Enum):
-    """Pivot Types.
+    """Pivot Types."""
 
-    """
     PivotHigh = "High"
     PivotLow = "Low"
 
@@ -187,6 +191,7 @@ class PivotType(Enum):
 #
 # Scaler Types
 #
+
 
 @unique
 class Scalers(Enum):
@@ -199,5 +204,6 @@ class Scalers(Enum):
     .. [SCALE] http://scikit-learn.org/stable/modules/preprocessing.html
 
     """
+
     minmax = 1
     standard = 2

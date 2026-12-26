@@ -29,7 +29,6 @@
 import logging
 import re
 
-
 #
 # Initialize logger
 #
@@ -40,6 +39,7 @@ logger = logging.getLogger(__name__)
 #
 # Class Alias
 #
+
 
 class Alias(object):
     """Create a new alias as a key-value pair. All aliases are stored
@@ -62,7 +62,7 @@ class Alias(object):
 
     Examples
     --------
-    
+
     >>> Alias('atr', 'ma_truerange')
     >>> Alias('hc', 'higher_close')
 
@@ -74,10 +74,7 @@ class Alias(object):
 
     # function __new__
 
-    def __new__(cls,
-                name,
-                expr,
-                replace = False):
+    def __new__(cls, name, expr, replace=False):
         # code
         efound = expr in [Alias.aliases[key] for key in Alias.aliases]
         if efound == True:
@@ -101,25 +98,23 @@ class Alias(object):
 
     # function __init__
 
-    def __init__(self,
-                 name,
-                 expr,
-                 replace = False):
+    def __init__(self, name, expr, replace=False):
         # code
-        self.name = name;
-        self.expr = expr;
+        self.name = name
+        self.expr = expr
         # add key with expression
         Alias.aliases[name] = expr
-            
+
     # function __str__
 
     def __str__(self):
         return self.expr
 
-    
+
 #
 # Function get_alias
 #
+
 
 def get_alias(alias):
     r"""Find an alias value with the given key.

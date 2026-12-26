@@ -52,6 +52,7 @@ logger = logging.getLogger(__name__)
 
 def _device(name):
     import torch
+
     if name == "auto":
         return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     return torch.device(name)
@@ -74,7 +75,7 @@ def _network(arch, n_channels, window, hidden):
             super().__init__()
             self.rnn = rnn
 
-        def forward(self, x):                      # x: (batch, channels, time)
+        def forward(self, x):  # x: (batch, channels, time)
             out, _ = self.rnn(x.transpose(1, 2))
             return out[:, -1, :]
 
@@ -82,8 +83,14 @@ def _network(arch, n_channels, window, hidden):
         def __init__(self, c_in, c_out):
             super().__init__()
             self.bottleneck = nn.Conv1d(c_in, c_out, 1, bias=False)
-            self.convs = nn.ModuleList(nn.Conv1d(c_out, c_out, k, padding=k // 2, bias=False) for k in (9, 19, 39))
-            self.pool = nn.Sequential(nn.MaxPool1d(3, stride=1, padding=1), nn.Conv1d(c_in, c_out, 1, bias=False))
+            self.convs = nn.ModuleList(
+                nn.Conv1d(c_out, c_out, k, padding=k // 2, bias=False)
+                for k in (9, 19, 39)
+            )
+            self.pool = nn.Sequential(
+                nn.MaxPool1d(3, stride=1, padding=1),
+                nn.Conv1d(c_in, c_out, 1, bias=False),
+            )
             self.norm = nn.Sequential(nn.BatchNorm1d(4 * c_out), nn.ReLU())
 
         def forward(self, x):
@@ -99,7 +106,9 @@ def _network(arch, n_channels, window, hidden):
             self.skip = nn.Conv1d(c_in, c_out, 1) if c_in != c_out else nn.Identity()
 
         def forward(self, x):
-            return torch.relu(self.conv(nn.functional.pad(x, (self.pad, 0))) + self.skip(x))
+            return torch.relu(
+                self.conv(nn.functional.pad(x, (self.pad, 0))) + self.skip(x)
+            )
 
     class Patches(nn.Module):
         def __init__(self, c_in, d, window, patch=4):
@@ -108,33 +117,65 @@ def _network(arch, n_channels, window, hidden):
             self.embed = nn.Linear(c_in * self.patch, d)
             n_patches = window // self.patch
             self.position = nn.Parameter(torch.zeros(1, n_patches, d))
-            layer = nn.TransformerEncoderLayer(d, nhead=4, dim_feedforward=2 * d, batch_first=True, dropout=0.1)
+            layer = nn.TransformerEncoderLayer(
+                d, nhead=4, dim_feedforward=2 * d, batch_first=True, dropout=0.1
+            )
             self.encoder = nn.TransformerEncoder(layer, num_layers=2)
 
-        def forward(self, x):                      # use the latest whole patches
+        def forward(self, x):  # use the latest whole patches
             b, c, t = x.shape
             n = t // self.patch
-            x = x[..., t - n * self.patch:].reshape(b, c, n, self.patch).permute(0, 2, 1, 3).reshape(b, n, -1)
+            x = (
+                x[..., t - n * self.patch :]
+                .reshape(b, c, n, self.patch)
+                .permute(0, 2, 1, 3)
+                .reshape(b, n, -1)
+            )
             return self.encoder(self.embed(x) + self.position).mean(dim=1)
 
     h = hidden
     if arch in ("inception", "patch") and h % 4:
         raise ValueError(f"hidden must be a multiple of 4 for {arch}, got {h}")
     if arch == "cnn":
-        body = nn.Sequential(nn.Conv1d(n_channels, h, 5, padding=2), nn.ReLU(), nn.Conv1d(h, h, 5, padding=2),
-                             nn.ReLU(), nn.Conv1d(h, h, 3, padding=1), nn.ReLU(), GlobalPool())
+        body = nn.Sequential(
+            nn.Conv1d(n_channels, h, 5, padding=2),
+            nn.ReLU(),
+            nn.Conv1d(h, h, 5, padding=2),
+            nn.ReLU(),
+            nn.Conv1d(h, h, 3, padding=1),
+            nn.ReLU(),
+            GlobalPool(),
+        )
     elif arch in ("lstm", "gru"):
-        rnn = (nn.LSTM if arch == "lstm" else nn.GRU)(n_channels, h, num_layers=2, batch_first=True, dropout=0.1)
+        rnn = (nn.LSTM if arch == "lstm" else nn.GRU)(
+            n_channels, h, num_layers=2, batch_first=True, dropout=0.1
+        )
         body = Last(rnn)
     elif arch == "inception":
-        body = nn.Sequential(Inception(n_channels, h // 4), Inception(h, h // 4), Inception(h, h // 4), GlobalPool())
+        body = nn.Sequential(
+            Inception(n_channels, h // 4),
+            Inception(h, h // 4),
+            Inception(h, h // 4),
+            GlobalPool(),
+        )
     elif arch == "tcn":
-        body = nn.Sequential(Causal(n_channels, h, 1), Causal(h, h, 2), Causal(h, h, 4), Causal(h, h, 8), LastStep())
+        body = nn.Sequential(
+            Causal(n_channels, h, 1),
+            Causal(h, h, 2),
+            Causal(h, h, 4),
+            Causal(h, h, 8),
+            LastStep(),
+        )
     elif arch == "patch":
         body = Patches(n_channels, h, window)
     elif arch == "cnn_lstm":
-        body = nn.Sequential(nn.Conv1d(n_channels, h, 3, padding=1), nn.ReLU(), nn.Conv1d(h, h, 3, padding=1),
-                             nn.ReLU(), Last(nn.LSTM(h, h, batch_first=True)))
+        body = nn.Sequential(
+            nn.Conv1d(n_channels, h, 3, padding=1),
+            nn.ReLU(),
+            nn.Conv1d(h, h, 3, padding=1),
+            nn.ReLU(),
+            Last(nn.LSTM(h, h, batch_first=True)),
+        )
     else:
         raise ValueError(f"Unknown architecture {arch}")
     return nn.Sequential(body, nn.Linear(h, 1))
@@ -152,11 +193,13 @@ class torch_threads:
 
     def __enter__(self):
         import torch
+
         self.previous = torch.get_num_threads()
         torch.set_num_threads(self.n)
 
     def __exit__(self, *exc):
         import torch
+
         torch.set_num_threads(self.previous)
 
 
@@ -167,7 +210,9 @@ def standardise_stats(windows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     count = max(int(present.sum()), 1)
     data = np.where(present, windows, 0.0)
     mean = data.sum(axis=(0, 2), keepdims=True)[0] / count
-    var = (np.where(present, windows - mean, 0.0) ** 2).sum(axis=(0, 2), keepdims=True)[0] / count
+    var = (np.where(present, windows - mean, 0.0) ** 2).sum(axis=(0, 2), keepdims=True)[
+        0
+    ] / count
     std = np.sqrt(var) + 1e-6
     mean[-1], std[-1] = 0.0, 1.0
     return mean.astype(np.float32), std.astype(np.float32)
@@ -184,9 +229,23 @@ def standardise(windows: np.ndarray, mean: np.ndarray, std: np.ndarray) -> np.nd
 class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
     """A network trained end to end on the window block of the rows ``fit`` receives."""
 
-    def __init__(self, arch="cnn", n_channels=6, window=20, hidden=64, epochs=30, batch_size=512, lr=1e-3,
-                 weight_decay=1e-4, validation=0.1, patience=5, min_epochs=10, device="auto", torch_threads=1,
-                 random_state=0):
+    def __init__(
+        self,
+        arch="cnn",
+        n_channels=6,
+        window=20,
+        hidden=64,
+        epochs=30,
+        batch_size=512,
+        lr=1e-3,
+        weight_decay=1e-4,
+        validation=0.1,
+        patience=5,
+        min_epochs=10,
+        device="auto",
+        torch_threads=1,
+        random_state=0,
+    ):
         self.arch = arch
         self.n_channels = n_channels
         self.window = window
@@ -206,7 +265,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
         width = self.n_channels * self.window
         X = np.asarray(X, dtype=np.float32)
         if X.shape[1] != width:
-            raise ValueError(f"Expected the {width}-column window block, got {X.shape[1]} columns")
+            raise ValueError(
+                f"Expected the {width}-column window block, got {X.shape[1]} columns"
+            )
         return unflatten(X, self.n_channels, self.window)
 
     def _windows(self, X):
@@ -223,7 +284,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
         y = np.asarray(y).ravel()
         self.classes_ = np.unique(y)
         if len(self.classes_) != 2:
-            raise ValueError(f"SequenceNetClassifier needs two classes, got {len(self.classes_)}")
+            raise ValueError(
+                f"SequenceNetClassifier needs two classes, got {len(self.classes_)}"
+            )
         y = (y == self.classes_[1]).astype(np.float32)
         raw = self._raw(X)
         self.mean_, self.std_ = standardise_stats(raw)
@@ -231,7 +294,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
         cut = int(len(y) * (1 - self.validation)) if self.validation else len(y)
         device = _device(self.device)
         net = _network(self.arch, self.n_channels, self.window, self.hidden).to(device)
-        opt = torch.optim.AdamW(net.parameters(), lr=self.lr, weight_decay=self.weight_decay)
+        opt = torch.optim.AdamW(
+            net.parameters(), lr=self.lr, weight_decay=self.weight_decay
+        )
         loss_fn = torch.nn.BCEWithLogitsLoss()
         train_x, train_y = torch.from_numpy(windows[:cut]), torch.from_numpy(y[:cut])
         val_x, val_y = torch.from_numpy(windows[cut:]), torch.from_numpy(y[cut:])
@@ -241,7 +306,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
             net.train()
             for idx in torch.randperm(cut, generator=generator).split(self.batch_size):
                 opt.zero_grad()
-                loss = loss_fn(net(train_x[idx].to(device)).squeeze(-1), train_y[idx].to(device))
+                loss = loss_fn(
+                    net(train_x[idx].to(device)).squeeze(-1), train_y[idx].to(device)
+                )
                 loss.backward()
                 opt.step()
             if len(val_y) == 0:
@@ -249,7 +316,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
             val = float(loss_fn(self._logits(net, val_x, device), val_y.to(device)))
             if val < best - 1e-5:
                 best, waited = val, 0
-                best_state = {k: v.detach().clone() for k, v in net.state_dict().items()}
+                best_state = {
+                    k: v.detach().clone() for k, v in net.state_dict().items()
+                }
             else:
                 waited += 1
                 # Recurrent networks sit on a flat loss for their first epochs; stopping there keeps untrained weights.
@@ -265,7 +334,9 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
         # MPS tensors do not pickle); loading rebuilds the network, which then predicts on the CPU.
         state = self.__dict__.copy()
         if "net_" in state:
-            state["net_weights_"] = {k: v.detach().cpu() for k, v in self.net_.state_dict().items()}
+            state["net_weights_"] = {
+                k: v.detach().cpu() for k, v in self.net_.state_dict().items()
+            }
             del state["net_"], state["device_"]
         return state
 
@@ -274,8 +345,11 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
         self.__dict__.update(state)
         if weights is not None:
             import torch
+
             with torch_threads(1):
-                self.net_ = _network(self.arch, self.n_channels, self.window, self.hidden)
+                self.net_ = _network(
+                    self.arch, self.n_channels, self.window, self.hidden
+                )
                 self.net_.load_state_dict(weights)
             self.net_.eval()
             self.device_ = torch.device("cpu")
@@ -285,13 +359,17 @@ class SequenceNetClassifier(ClassifierMixin, BaseEstimator):
 
         net.eval()
         with torch.no_grad():
-            return torch.cat([net(chunk.to(device)).squeeze(-1) for chunk in x.split(4096)])
+            return torch.cat(
+                [net(chunk.to(device)).squeeze(-1) for chunk in x.split(4096)]
+            )
 
     def predict_proba(self, X):
         import torch
 
         with torch_threads(self.torch_threads):
-            logits = self._logits(self.net_, torch.from_numpy(self._windows(X)), self.device_)
+            logits = self._logits(
+                self.net_, torch.from_numpy(self._windows(X)), self.device_
+            )
         p = torch.sigmoid(logits).cpu().numpy().astype(np.float64)
         return np.column_stack([1 - p, p])
 

@@ -1,6 +1,7 @@
 """
 Pytest configuration and shared fixtures for AlphaPy tests.
 """
+
 import asyncio
 import shutil
 import tempfile
@@ -9,10 +10,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-
 # ============================================================================
 # Async Support
 # ============================================================================
+
 
 @pytest.fixture(scope="session")
 def event_loop():
@@ -25,6 +26,7 @@ def event_loop():
 # ============================================================================
 # Directory Fixtures
 # ============================================================================
+
 
 @pytest.fixture
 def temp_dir():
@@ -58,11 +60,12 @@ def memory_temp_dir(tmp_path):
 # Mock Model Fixtures
 # ============================================================================
 
+
 @pytest.fixture
 def mock_xgb_model(tmp_path):
     """Create a mock model with the on-disk layout AlphaPy expects."""
-    from sklearn.ensemble import GradientBoostingClassifier
     import joblib
+    from sklearn.ensemble import GradientBoostingClassifier
 
     model = GradientBoostingClassifier(n_estimators=10, random_state=42)
     X = np.random.randn(100, 10)
@@ -82,6 +85,7 @@ def mock_xgb_model(tmp_path):
 
     config = {"target": "target", "algorithms": ["xgb"]}
     import yaml
+
     with open(config_dir / "model.yml", "w") as f:
         yaml.dump(config, f)
 
@@ -96,22 +100,23 @@ def mock_xgb_model(tmp_path):
 # Configuration Fixtures
 # ============================================================================
 
+
 @pytest.fixture
 def mock_alphapy_config(temp_dir):
     """Create a mock AlphaPy configuration for testing."""
     return {
-        'directory': temp_dir,
-        'file_extension': 'csv',
-        'separator': ',',
-        'target': 'target',
-        'algorithms': ['rf', 'xgb'],
-        'cv_folds': 3,
-        'lag_period': 1,
-        'leaders': 1,
-        'predict_mode': False,
-        'predict_history': False,
-        'score_validation': False,
-        'split': 0.4,
-        'test_size': 0.2,
-        'validation_size': 0.2,
+        "directory": temp_dir,
+        "file_extension": "csv",
+        "separator": ",",
+        "target": "target",
+        "algorithms": ["rf", "xgb"],
+        "cv_folds": 3,
+        "lag_period": 1,
+        "leaders": 1,
+        "predict_mode": False,
+        "predict_history": False,
+        "score_validation": False,
+        "split": 0.4,
+        "test_size": 0.2,
+        "validation_size": 0.2,
     }

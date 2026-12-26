@@ -26,26 +26,23 @@
 # Imports
 #
 
-from alphapy.estimators import worker_jobs
-from alphapy.globals import ModelType
-from alphapy.model import apply_feature_selection_support
-
-from contextlib import contextmanager
-from datetime import datetime
 import itertools
 import logging
-import numpy as np
-import optuna
-from optuna.distributions import CategoricalDistribution, FloatDistribution, IntDistribution
-from optuna_integration.sklearn import OptunaSearchCV
 import os
 import sys
-from sklearn.base import clone
-from sklearn.feature_selection import RFECV
-from sklearn.feature_selection import SelectPercentile
-from sklearn.pipeline import Pipeline
+from contextlib import contextmanager
 from time import time
 
+import numpy as np
+import optuna
+from optuna.distributions import CategoricalDistribution
+from optuna_integration.sklearn import OptunaSearchCV
+from sklearn.base import clone
+from sklearn.feature_selection import RFECV
+from sklearn.pipeline import Pipeline
+
+from alphapy.estimators import worker_jobs
+from alphapy.model import apply_feature_selection_support
 
 #
 # Initialize logger
@@ -58,12 +55,14 @@ logger = logging.getLogger(__name__)
 # Helper function to get valid __init__ params
 #
 
+
 def get_valid_init_params(estimator):
     """Get params that are actually in the estimator's __init__ signature."""
     import inspect
+
     try:
         sig = inspect.signature(estimator.__class__.__init__)
-        return set(sig.parameters.keys()) - {'self'}
+        return set(sig.parameters.keys()) - {"self"}
     except (ValueError, TypeError):
         return set()
 
@@ -72,11 +71,12 @@ def get_valid_init_params(estimator):
 # Context manager to suppress stderr (for C++ library warnings)
 #
 
+
 @contextmanager
 def suppress_stderr():
     """Temporarily redirect stderr to /dev/null."""
     stderr_fd = sys.stderr.fileno()
-    with open(os.devnull, 'w') as devnull:
+    with open(os.devnull, "w") as devnull:
         old_stderr = os.dup(stderr_fd)
         os.dup2(devnull.fileno(), stderr_fd)
         try:
@@ -89,6 +89,7 @@ def suppress_stderr():
 #
 # Function convert_to_optuna_distributions
 #
+
 
 def convert_to_optuna_distributions(grid):
     r"""Convert a grid of parameter lists to Optuna distributions.
@@ -109,7 +110,7 @@ def convert_to_optuna_distributions(grid):
         if isinstance(values, list) and len(values) > 0:
             # Use CategoricalDistribution for lists of values
             distributions[param] = CategoricalDistribution(values)
-        elif hasattr(values, '__iter__') and not isinstance(values, str):
+        elif hasattr(values, "__iter__") and not isinstance(values, str):
             # Handle numpy arrays or other iterables
             distributions[param] = CategoricalDistribution(list(values))
         else:
@@ -121,6 +122,7 @@ def convert_to_optuna_distributions(grid):
 #
 # Function rfecv_search
 #
+
 
 def rfecv_search(model, algo):
     r"""Return the best feature set using recursive feature elimination
@@ -162,24 +164,24 @@ def rfecv_search(model, algo):
 
     # Extract model parameters.
 
-    cv_folds = model.specs['cv_folds']
-    n_jobs = model.specs['n_jobs']
-    rfe_step = model.specs['rfe_step']
-    scorer = model.specs['scorer']
-    verbosity = model.specs['verbosity']
+    cv_folds = model.specs["cv_folds"]
+    n_jobs = model.specs["n_jobs"]
+    rfe_step = model.specs["rfe_step"]
+    scorer = model.specs["scorer"]
+    verbosity = model.specs["verbosity"]
     estimator = model.estimators[algo]
 
     # Perform Recursive Feature Elimination
     # Clone estimator and set to single-threaded to avoid nested parallelism with RFECV
     rfe_est = clone(estimator)
-    thread_params = ['n_jobs', 'nthread', 'thread_count', 'num_threads']
+    thread_params = ["n_jobs", "nthread", "thread_count", "num_threads"]
     if isinstance(rfe_est, Pipeline):
-        inner_est = rfe_est.named_steps.get('estimator')
+        inner_est = rfe_est.named_steps.get("estimator")
         if inner_est:
             valid_params = get_valid_init_params(inner_est)
             for param in thread_params:
                 if param in valid_params:
-                    rfe_est.set_params(**{f'estimator__{param}': 1})
+                    rfe_est.set_params(**{f"estimator__{param}": 1})
     else:
         valid_params = get_valid_init_params(rfe_est)
         for param in thread_params:
@@ -187,19 +189,41 @@ def rfecv_search(model, algo):
                 rfe_est.set_params(**{param: 1})
 
     if X_train.shape[1] < 2:
-        logger.info("RFE skipped for %s: its feature selection left %d column", algo, X_train.shape[1])
+        logger.info(
+            "RFE skipped for %s: its feature selection left %d column",
+            algo,
+            X_train.shape[1],
+        )
         return model
 
     logger.info("Recursive Feature Elimination with CV")
-    rfecv = RFECV(rfe_est, step=rfe_step, cv=cv_folds,
-                  scoring=scorer, verbose=verbosity, n_jobs=worker_jobs(n_jobs, rfe_est))
+    rfecv = RFECV(
+        rfe_est,
+        step=rfe_step,
+        cv=cv_folds,
+        scoring=scorer,
+        verbose=verbosity,
+        n_jobs=worker_jobs(n_jobs, rfe_est),
+    )
     start = time()
-    y_np = y_train.to_numpy().ravel() if hasattr(y_train, "to_numpy") else np.asarray(y_train).ravel()
+    y_np = (
+        y_train.to_numpy().ravel()
+        if hasattr(y_train, "to_numpy")
+        else np.asarray(y_train).ravel()
+    )
     selector = rfecv.fit(X_train, y_np)
-    logger.info("RFECV took %.2f seconds for step %d and %d folds",
-                (time() - start), rfe_step, cv_folds)
-    logger.info("Algorithm: %s, Selected Features: %d, Ranking: %s",
-                algo, selector.n_features_, selector.ranking_)
+    logger.info(
+        "RFECV took %.2f seconds for step %d and %d folds",
+        (time() - start),
+        rfe_step,
+        cv_folds,
+    )
+    logger.info(
+        "Algorithm: %s, Selected Features: %d, Ranking: %s",
+        algo,
+        selector.n_features_,
+        selector.ranking_,
+    )
 
     # Record the new estimator, support vector, feature names, and importances
 
@@ -220,6 +244,7 @@ def rfecv_search(model, algo):
 # Function grid_report
 #
 
+
 def grid_report(results, n_top=3):
     r"""Report the top grid search scores.
 
@@ -236,18 +261,22 @@ def grid_report(results, n_top=3):
 
     """
     for i in range(1, n_top + 1):
-        candidates = np.flatnonzero(results['rank_test_score'] == i)
+        candidates = np.flatnonzero(results["rank_test_score"] == i)
         for candidate in candidates:
             logger.info("Model with rank: {0}".format(i))
-            logger.info("Mean validation score: {0:.3f} (std: {1:.3f})".format(
-                        results['mean_test_score'][candidate],
-                        results['std_test_score'][candidate]))
-            logger.info("Parameters: {0}".format(results['params'][candidate]))
+            logger.info(
+                "Mean validation score: {0:.3f} (std: {1:.3f})".format(
+                    results["mean_test_score"][candidate],
+                    results["std_test_score"][candidate],
+                )
+            )
+            logger.info("Parameters: {0}".format(results["params"][candidate]))
 
 
 #
 # Function hyper_grid_search
 #
+
 
 def hyper_grid_search(model, estimator):
     r"""Hyperparameter optimization using Optuna.
@@ -281,10 +310,10 @@ def hyper_grid_search(model, estimator):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
 
     algo = estimator.algorithm
-    scorer = model.specs['scorer']
-    cv_folds = model.specs['cv_folds']
-    n_trials = model.specs.get('optuna_trials', 100)
-    timeout = model.specs.get('optuna_timeout', None)
+    scorer = model.specs["scorer"]
+    cv_folds = model.specs["cv_folds"]
+    n_trials = model.specs.get("optuna_trials", 100)
+    timeout = model.specs.get("optuna_timeout", None)
 
     logger.info("Optuna optimization for %s (%d trials)", algo, n_trials)
 
@@ -310,22 +339,22 @@ def hyper_grid_search(model, estimator):
 
     # Clone estimator and set to single-threaded to avoid nested parallelism with Optuna
     optuna_est = clone(est)
-    thread_params = ['n_jobs', 'nthread', 'thread_count', 'num_threads']
+    thread_params = ["n_jobs", "nthread", "thread_count", "num_threads"]
 
     # Handle Pipeline estimators - need to prefix params correctly
     if isinstance(optuna_est, Pipeline):
         # For pipelines, prefix with the estimator step name
         prefixed_params = {}
         for k, v in param_distributions.items():
-            prefixed_params[f'estimator__{k}'] = v
+            prefixed_params[f"estimator__{k}"] = v
         param_distributions = prefixed_params
         # Set estimator threading to 1
-        inner_est = optuna_est.named_steps.get('estimator')
+        inner_est = optuna_est.named_steps.get("estimator")
         if inner_est:
             valid_params = get_valid_init_params(inner_est)
             for param in thread_params:
                 if param in valid_params:
-                    optuna_est.set_params(**{f'estimator__{param}': 1})
+                    optuna_est.set_params(**{f"estimator__{param}": 1})
     else:
         # Set estimator threading to 1
         valid_params = get_valid_init_params(optuna_est)
@@ -333,7 +362,7 @@ def hyper_grid_search(model, estimator):
             if param in valid_params:
                 optuna_est.set_params(**{param: 1})
 
-    n_jobs = model.specs['n_jobs']
+    n_jobs = model.specs["n_jobs"]
     search = OptunaSearchCV(
         estimator=optuna_est,
         param_distributions=param_distributions,
@@ -342,12 +371,16 @@ def hyper_grid_search(model, estimator):
         n_trials=n_trials,
         timeout=timeout,
         n_jobs=worker_jobs(n_jobs, optuna_est),
-        verbose=0
+        verbose=0,
     )
 
     # Convert to numpy if needed
-    X_train_np = X_train.to_numpy() if hasattr(X_train, 'to_numpy') else X_train
-    y_train_np = y_train.to_numpy().ravel() if hasattr(y_train, 'to_numpy') else np.ravel(y_train)
+    X_train_np = X_train.to_numpy() if hasattr(X_train, "to_numpy") else X_train
+    y_train_np = (
+        y_train.to_numpy().ravel()
+        if hasattr(y_train, "to_numpy")
+        else np.ravel(y_train)
+    )
 
     start = time()
     search.fit(X_train_np, y_train_np)

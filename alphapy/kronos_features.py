@@ -65,29 +65,61 @@ logger = logging.getLogger(__name__)
 
 PRICE_COLUMNS = ("open", "high", "low", "close")
 # Hugging Face commits the default weights were checked at; other names load their latest commit unless pinned.
-REVISIONS = {"NeoQuasar/Kronos-small": "901c26c1332695a2a8f243eb2f37243a37bea320",
-             "NeoQuasar/Kronos-Tokenizer-base": "0e0117387f39004a9016484a186a908917e22426"}
+REVISIONS = {
+    "NeoQuasar/Kronos-small": "901c26c1332695a2a8f243eb2f37243a37bea320",
+    "NeoQuasar/Kronos-Tokenizer-base": "0e0117387f39004a9016484a186a908917e22426",
+}
 
 
 class KronosLearner:
     """Feature learner for ``LearnedFeatureClassifier``: frozen Kronos embeddings of each window (fit trains nothing)."""
 
-    def __init__(self, model="NeoQuasar/Kronos-small", tokenizer="NeoQuasar/Kronos-Tokenizer-base",
-                 model_revision=None, tokenizer_revision=None,
-                 channels=("open", "high", "low", "close", "volume", "_mask"), max_context=512, clip=5.0,
-                 pooling="last", batch_size=256, device="auto", torch_threads=1, random_state=0, n_jobs=1):
+    def __init__(
+        self,
+        model="NeoQuasar/Kronos-small",
+        tokenizer="NeoQuasar/Kronos-Tokenizer-base",
+        model_revision=None,
+        tokenizer_revision=None,
+        channels=("open", "high", "low", "close", "volume", "_mask"),
+        max_context=512,
+        clip=5.0,
+        pooling="last",
+        batch_size=256,
+        device="auto",
+        torch_threads=1,
+        random_state=0,
+        n_jobs=1,
+    ):
         self.model, self.tokenizer = model, tokenizer
-        self.model_revision, self.tokenizer_revision = model_revision, tokenizer_revision
-        self.channels, self.max_context, self.clip, self.pooling = tuple(channels), int(max_context), clip, pooling
-        self.batch_size, self.device, self.torch_threads, self.random_state = batch_size, device, torch_threads, random_state
+        self.model_revision, self.tokenizer_revision = (
+            model_revision,
+            tokenizer_revision,
+        )
+        self.channels, self.max_context, self.clip, self.pooling = (
+            tuple(channels),
+            int(max_context),
+            clip,
+            pooling,
+        )
+        self.batch_size, self.device, self.torch_threads, self.random_state = (
+            batch_size,
+            device,
+            torch_threads,
+            random_state,
+        )
         if pooling not in ("last", "mean", "both"):
-            raise ValueError(f"pooling must be 'last', 'mean' or 'both', not {pooling!r}")
+            raise ValueError(
+                f"pooling must be 'last', 'mean' or 'both', not {pooling!r}"
+            )
         missing = [c for c in PRICE_COLUMNS if c not in self.channels]
         if missing:
-            raise ValueError(f"Kronos needs channels {list(PRICE_COLUMNS)}; missing {missing}")
+            raise ValueError(
+                f"Kronos needs channels {list(PRICE_COLUMNS)}; missing {missing}"
+            )
 
     def fit(self, windows=None, y=None):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._fit(windows, y)
 
@@ -95,10 +127,15 @@ class KronosLearner:
 
         from alphapy.networks import _device
         from alphapy.vendor.kronos import Kronos, KronosTokenizer
+
         self.device_ = _device(self.device)
         self.tokenizer_ = KronosTokenizer.from_pretrained(
-            self.tokenizer, revision=self.tokenizer_revision or REVISIONS.get(self.tokenizer))
-        self.model_ = Kronos.from_pretrained(self.model, revision=self.model_revision or REVISIONS.get(self.model))
+            self.tokenizer,
+            revision=self.tokenizer_revision or REVISIONS.get(self.tokenizer),
+        )
+        self.model_ = Kronos.from_pretrained(
+            self.model, revision=self.model_revision or REVISIONS.get(self.model)
+        )
         for module in (self.tokenizer_, self.model_):
             module.eval().requires_grad_(False).to(self.device_)
         return self
@@ -107,26 +144,40 @@ class KronosLearner:
         """Kronos's normalised (rows, length, 6) input with each row's bars first, and each row's bar count."""
         n, c, w = windows.shape
         if c != len(self.channels):
-            raise ValueError(f"Windows have {c} channels but channels names {len(self.channels)}: {self.channels}")
+            raise ValueError(
+                f"Windows have {c} channels but channels names {len(self.channels)}: {self.channels}"
+            )
         index = {name: i for i, name in enumerate(self.channels)}
-        present = windows[:, index["_mask"], :] > 0.5 if "_mask" in index else np.ones((n, w), dtype=bool)
+        present = (
+            windows[:, index["_mask"], :] > 0.5
+            if "_mask" in index
+            else np.ones((n, w), dtype=bool)
+        )
         length = min(w, self.max_context)
         counts = present.sum(axis=1)
         # Present bars first in time order, then absent ones; keep the last `length` present bars.
-        order = np.argsort(np.where(present, 0, 1) * w + np.arange(w), axis=1, kind="stable")
+        order = np.argsort(
+            np.where(present, 0, 1) * w + np.arange(w), axis=1, kind="stable"
+        )
         start = np.maximum(counts - length, 0)
         take = np.minimum(start[:, None] + np.arange(length), w - 1)
-        cols = np.take_along_axis(order, take, axis=1)                                  # (rows, length)
+        cols = np.take_along_axis(order, take, axis=1)  # (rows, length)
         used = np.minimum(counts, length)
         valid = np.arange(length) < used[:, None]
 
         def channel(name):
-            return np.take_along_axis(windows[:, index[name], :].astype(np.float64), cols, axis=1)
+            return np.take_along_axis(
+                windows[:, index[name], :].astype(np.float64), cols, axis=1
+            )
 
         prices = [channel(name) for name in PRICE_COLUMNS]
         volume = channel("volume") if "volume" in index else np.zeros((n, length))
-        amount = volume * np.mean(prices, axis=0) if "volume" in index else np.zeros((n, length))
-        x = np.stack([*prices, volume, amount], axis=-1)                               # (rows, length, 6)
+        amount = (
+            volume * np.mean(prices, axis=0)
+            if "volume" in index
+            else np.zeros((n, length))
+        )
+        x = np.stack([*prices, volume, amount], axis=-1)  # (rows, length, 6)
         v = valid[:, :, None]
         denom = np.maximum(used, 1)[:, None, None]
         mean = (x * v).sum(axis=1, keepdims=True) / denom
@@ -136,25 +187,43 @@ class KronosLearner:
 
     def transform(self, windows):
         from alphapy.networks import torch_threads
+
         with torch_threads(self.torch_threads):
             return self._transform(windows)
 
     def _transform(self, windows):
         import torch
+
         x, used = self._inputs(np.asarray(windows, dtype=np.float32))
         if not len(x):
-            return np.zeros((0, self.model_.d_model * (2 if self.pooling == "both" else 1)), dtype=np.float32)
+            return np.zeros(
+                (0, self.model_.d_model * (2 if self.pooling == "both" else 1)),
+                dtype=np.float32,
+            )
         parts = []
         with torch.no_grad():
             for i in range(0, len(x), self.batch_size):
-                batch = torch.from_numpy(x[i:i + self.batch_size]).to(self.device_)
-                n_bars = torch.from_numpy(used[i:i + self.batch_size]).to(self.device_)
+                batch = torch.from_numpy(x[i : i + self.batch_size]).to(self.device_)
+                n_bars = torch.from_numpy(used[i : i + self.batch_size]).to(
+                    self.device_
+                )
                 s1, s2 = self.tokenizer_.encode(batch, half=True)
-                _, states = self.model_.decode_s1(s1, s2, None)                       # (rows, length, d_model)
+                _, states = self.model_.decode_s1(
+                    s1, s2, None
+                )  # (rows, length, d_model)
                 rows = torch.arange(len(batch), device=self.device_)
                 last = states[rows, (n_bars - 1).clamp(min=0)]
-                valid = (torch.arange(states.shape[1], device=self.device_)[None, :] < n_bars[:, None]).to(states.dtype)
-                mean = (states * valid[:, :, None]).sum(dim=1) / n_bars.clamp(min=1)[:, None].to(states.dtype)
-                out = {"last": last, "mean": mean, "both": torch.cat([last, mean], dim=1)}[self.pooling]
+                valid = (
+                    torch.arange(states.shape[1], device=self.device_)[None, :]
+                    < n_bars[:, None]
+                ).to(states.dtype)
+                mean = (states * valid[:, :, None]).sum(dim=1) / n_bars.clamp(min=1)[
+                    :, None
+                ].to(states.dtype)
+                out = {
+                    "last": last,
+                    "mean": mean,
+                    "both": torch.cat([last, mean], dim=1),
+                }[self.pooling]
                 parts.append((out * (n_bars > 0)[:, None].to(out.dtype)).float().cpu())
         return torch.cat(parts).numpy().astype(np.float32)

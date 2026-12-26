@@ -27,30 +27,26 @@
 #
 
 import logging
-from sklearn.ensemble import AdaBoostClassifier
-from sklearn.ensemble import ExtraTreesClassifier
-from sklearn.ensemble import ExtraTreesRegressor
-from sklearn.ensemble import GradientBoostingClassifier
-from sklearn.ensemble import GradientBoostingRegressor
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LinearRegression
-from sklearn.linear_model import LogisticRegression
+
+import yaml
+from sklearn.ensemble import (
+    AdaBoostClassifier,
+    ExtraTreesClassifier,
+    ExtraTreesRegressor,
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+    RandomForestClassifier,
+    RandomForestRegressor,
+)
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
+from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.neighbors import KNeighborsRegressor
-from sklearn.svm import LinearSVC
-from sklearn.svm import SVC
-import yaml
+from sklearn.svm import SVC, LinearSVC
 
-
-from alphapy.globals import ModelType
+from alphapy.globals import SSEP, ModelType, Objective
 from alphapy.sequence import MASK, window_shape
-from alphapy.globals import Objective
-from alphapy.globals import SSEP
-
 
 #
 # Initialize logger
@@ -63,47 +59,52 @@ logger = logging.getLogger(__name__)
 # Define scorers
 #
 
-scorers = {'accuracy'                              : (ModelType.classification, Objective.maximize),
-           'average_precision'                     : (ModelType.classification, Objective.maximize),
-           'balanced_accuracy'                     : (ModelType.classification, Objective.maximize),
-           'neg_brier_score'                       : (ModelType.classification, Objective.minimize),
-           'f1'                                    : (ModelType.classification, Objective.maximize),
-           'f1_macro'                              : (ModelType.classification, Objective.maximize),
-           'f1_micro'                              : (ModelType.classification, Objective.maximize),
-           'f1_samples'                            : (ModelType.classification, Objective.maximize),
-           'f1_weighted'                           : (ModelType.classification, Objective.maximize),
-           'neg_log_loss'                          : (ModelType.classification, Objective.minimize),
-           'precision'                             : (ModelType.classification, Objective.maximize),
-           'recall'                                : (ModelType.classification, Objective.maximize),
-           'roc_auc'                               : (ModelType.classification, Objective.maximize),
-           'coverage_error'                        : (ModelType.ranking,        Objective.minimize),
-           'dcg_score'                             : (ModelType.ranking,        Objective.maximize),
-           'label_ranking_average_precision_score' : (ModelType.ranking,        Objective.maximize),
-           'label_ranking_loss'                    : (ModelType.ranking,        Objective.minimize),
-           'ndcg_score'                            : (ModelType.ranking,        Objective.maximize),
-           'explained_variance'                    : (ModelType.regression,     Objective.maximize),
-           'neg_mean_absolute_error'               : (ModelType.regression,     Objective.minimize),
-           'neg_mean_absolute_percentage_error'    : (ModelType.regression,     Objective.minimize),
-           'neg_mean_squared_error'                : (ModelType.regression,     Objective.minimize),
-           'neg_median_absolute_error'             : (ModelType.regression,     Objective.minimize),
-           'r2'                                    : (ModelType.regression,     Objective.maximize)}
+scorers = {
+    "accuracy": (ModelType.classification, Objective.maximize),
+    "average_precision": (ModelType.classification, Objective.maximize),
+    "balanced_accuracy": (ModelType.classification, Objective.maximize),
+    "neg_brier_score": (ModelType.classification, Objective.minimize),
+    "f1": (ModelType.classification, Objective.maximize),
+    "f1_macro": (ModelType.classification, Objective.maximize),
+    "f1_micro": (ModelType.classification, Objective.maximize),
+    "f1_samples": (ModelType.classification, Objective.maximize),
+    "f1_weighted": (ModelType.classification, Objective.maximize),
+    "neg_log_loss": (ModelType.classification, Objective.minimize),
+    "precision": (ModelType.classification, Objective.maximize),
+    "recall": (ModelType.classification, Objective.maximize),
+    "roc_auc": (ModelType.classification, Objective.maximize),
+    "coverage_error": (ModelType.ranking, Objective.minimize),
+    "dcg_score": (ModelType.ranking, Objective.maximize),
+    "label_ranking_average_precision_score": (ModelType.ranking, Objective.maximize),
+    "label_ranking_loss": (ModelType.ranking, Objective.minimize),
+    "ndcg_score": (ModelType.ranking, Objective.maximize),
+    "explained_variance": (ModelType.regression, Objective.maximize),
+    "neg_mean_absolute_error": (ModelType.regression, Objective.minimize),
+    "neg_mean_absolute_percentage_error": (ModelType.regression, Objective.minimize),
+    "neg_mean_squared_error": (ModelType.regression, Objective.minimize),
+    "neg_median_absolute_error": (ModelType.regression, Objective.minimize),
+    "r2": (ModelType.regression, Objective.maximize),
+}
 
 
 #
 # Define XGB scoring map
 #
 
-xgb_score_map = {'ndcg_score'              : 'ndcg',
-                 'neg_log_loss'            : 'logloss',
-                 'neg_mean_absolute_error' : 'mae',
-                 'neg_mean_squared_error'  : 'rmse',
-                 'precision'               : 'map',
-                 'roc_auc'                 : 'auc'}
+xgb_score_map = {
+    "ndcg_score": "ndcg",
+    "neg_log_loss": "logloss",
+    "neg_mean_absolute_error": "mae",
+    "neg_mean_squared_error": "rmse",
+    "precision": "map",
+    "roc_auc": "auc",
+}
 
 
 #
 # Class Estimator
 #
+
 
 class Estimator:
     """Store information about each estimator.
@@ -123,20 +124,12 @@ class Estimator:
 
     # __new__
 
-    def __new__(cls,
-                algorithm,
-                model_type,
-                estimator,
-                grid):
+    def __new__(cls, algorithm, model_type, estimator, grid):
         return super(Estimator, cls).__new__(cls)
 
     # __init__
 
-    def __init__(self,
-                 algorithm,
-                 model_type,
-                 estimator,
-                 grid):
+    def __init__(self, algorithm, model_type, estimator, grid):
         self.algorithm = algorithm.upper()
         self.model_type = model_type
         self.estimator = estimator
@@ -152,23 +145,24 @@ class Estimator:
 # Define estimator map
 #
 
-estimator_map = {'AB'     : AdaBoostClassifier,
-                 'GB'     : GradientBoostingClassifier,
-                 'GBR'    : GradientBoostingRegressor,
-                 'KNN'    : KNeighborsClassifier,
-                 'KNR'    : KNeighborsRegressor,
-                 'LOGR'   : LogisticRegression,
-                 'LR'     : LinearRegression,
-                 'LSVC'   : LinearSVC,
-                 'LSVM'   : SVC,
-                 'NB'     : MultinomialNB,
-                 'RBF'    : SVC,
-                 'RF'     : RandomForestClassifier,
-                 'RFR'    : RandomForestRegressor,
-                 'SVM'    : SVC,
-                 'XT'     : ExtraTreesClassifier,
-                 'XTR'    : ExtraTreesRegressor
-                }
+estimator_map = {
+    "AB": AdaBoostClassifier,
+    "GB": GradientBoostingClassifier,
+    "GBR": GradientBoostingRegressor,
+    "KNN": KNeighborsClassifier,
+    "KNR": KNeighborsRegressor,
+    "LOGR": LogisticRegression,
+    "LR": LinearRegression,
+    "LSVC": LinearSVC,
+    "LSVM": SVC,
+    "NB": MultinomialNB,
+    "RBF": SVC,
+    "RF": RandomForestClassifier,
+    "RFR": RandomForestRegressor,
+    "SVM": SVC,
+    "XT": ExtraTreesClassifier,
+    "XTR": ExtraTreesRegressor,
+}
 
 
 #
@@ -178,20 +172,22 @@ estimator_map = {'AB'     : AdaBoostClassifier,
 #
 
 # algorithm: (module that must be installed, "module:class")
-WINDOW_ALGOS = {'MROCK'   : ('aeon',        'alphapy.learners:LearnedFeatureClassifier'),
-                'TSFRESH' : ('tsfresh',     'alphapy.learners:LearnedFeatureClassifier'),
-                'GPSYM'   : ('gplearn',     'alphapy.learners:LearnedFeatureClassifier'),
-                'TS2VEC'  : ('torch',       'alphapy.learners:LearnedFeatureClassifier'),
-                'KRONOS'  : ('einops',      'alphapy.learners:LearnedFeatureClassifier'),
-                'FORMULA' : ('sb3_contrib', 'alphapy.learners:LearnedFeatureClassifier'),
-                'CNN'     : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'LSTM'    : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'GRU'     : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'INCEPT'  : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'TCN'     : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'PATCH'   : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'CNNLSTM' : ('torch',       'alphapy.networks:SequenceNetClassifier'),
-                'CHART'   : ('torch',       'alphapy.chart_cnn:ChartCNNClassifier')}
+WINDOW_ALGOS = {
+    "MROCK": ("aeon", "alphapy.learners:LearnedFeatureClassifier"),
+    "TSFRESH": ("tsfresh", "alphapy.learners:LearnedFeatureClassifier"),
+    "GPSYM": ("gplearn", "alphapy.learners:LearnedFeatureClassifier"),
+    "TS2VEC": ("torch", "alphapy.learners:LearnedFeatureClassifier"),
+    "KRONOS": ("einops", "alphapy.learners:LearnedFeatureClassifier"),
+    "FORMULA": ("sb3_contrib", "alphapy.learners:LearnedFeatureClassifier"),
+    "CNN": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "LSTM": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "GRU": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "INCEPT": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "TCN": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "PATCH": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "CNNLSTM": ("torch", "alphapy.networks:SequenceNetClassifier"),
+    "CHART": ("torch", "alphapy.chart_cnn:ChartCNNClassifier"),
+}
 
 
 def is_window_algo(algo):
@@ -208,14 +204,17 @@ def worker_jobs(n_jobs, estimator):
     """
     import sys
 
-    if 'torch' not in sys.modules:
+    if "torch" not in sys.modules:
         return n_jobs
     inner = estimator
-    for attribute in ('estimator', 'base_estimator'):
+    for attribute in ("estimator", "base_estimator"):
         inner = getattr(inner, attribute, inner) or inner
-    steps = [s for _, s in getattr(inner, 'steps', [])] or [inner]
-    if any('LGBM' in type(s).__name__ for s in steps):
-        logger.info("torch is loaded: %s runs without worker processes", type(steps[-1]).__name__)
+    steps = [s for _, s in getattr(inner, "steps", [])] or [inner]
+    if any("LGBM" in type(s).__name__ for s in steps):
+        logger.info(
+            "torch is loaded: %s runs without worker processes",
+            type(steps[-1]).__name__,
+        )
         return 1
     return n_jobs
 
@@ -229,7 +228,7 @@ def window_estimator_class(algo):
     if importlib.util.find_spec(module_name) is None:
         logger.info("Cannot load %s for %s", module_name, algo)
         return None
-    module, name = target.split(':')
+    module, name = target.split(":")
     return getattr(importlib.import_module(module), name)
 
 
@@ -237,44 +236,48 @@ def window_estimator_class(algo):
 # Find optional packages
 #
 
+
 def find_optional_packages():
     r"""Find optional machine learning packages.
 
     Parameters
     ----------
-    
+
     None
 
     Returns
     -------
-    
+
     None
 
     """
 
-    module_name = 'xgboost'
+    module_name = "xgboost"
     try:
         import xgboost as xgb
-        estimator_map['XGB'] = xgb.XGBClassifier
-        estimator_map['XGBM'] = xgb.XGBClassifier
-        estimator_map['XGBR'] = xgb.XGBRegressor
-        estimator_map['XGRK'] = xgb.XGBRanker
+
+        estimator_map["XGB"] = xgb.XGBClassifier
+        estimator_map["XGBM"] = xgb.XGBClassifier
+        estimator_map["XGBR"] = xgb.XGBRegressor
+        estimator_map["XGRK"] = xgb.XGBRanker
     except ModuleNotFoundError:
         logger.info("Cannot load %s", module_name)
 
-    module_name = 'lightgbm'
+    module_name = "lightgbm"
     try:
         import lightgbm as lgb
-        estimator_map['LGB'] = lgb.LGBMClassifier
-        estimator_map['LGBR'] = lgb.LGBMRegressor
+
+        estimator_map["LGB"] = lgb.LGBMClassifier
+        estimator_map["LGBR"] = lgb.LGBMRegressor
     except ModuleNotFoundError:
         logger.info("Cannot load %s", module_name)
 
-    module_name = 'catboost'
+    module_name = "catboost"
     try:
         import catboost as catb
-        estimator_map['CATB'] = catb.CatBoostClassifier
-        estimator_map['CATBR'] = catb.CatBoostRegressor
+
+        estimator_map["CATB"] = catb.CatBoostClassifier
+        estimator_map["CATBR"] = catb.CatBoostRegressor
     except ModuleNotFoundError:
         logger.info("Cannot load %s", module_name)
 
@@ -284,6 +287,7 @@ def find_optional_packages():
 #
 # Function get_algos_config
 #
+
 
 def get_algos_config(cfg_dir):
     r"""Read the algorithms configuration file.
@@ -305,8 +309,8 @@ def get_algos_config(cfg_dir):
 
     # Read the configuration file
 
-    full_path = SSEP.join([cfg_dir, 'algos.yml'])
-    with open(full_path, 'r') as ymlfile:
+    full_path = SSEP.join([cfg_dir, "algos.yml"])
+    with open(full_path, "r") as ymlfile:
         specs = yaml.safe_load(ymlfile)
 
     # Find optional packages
@@ -315,20 +319,19 @@ def get_algos_config(cfg_dir):
 
     # Ensure each algorithm has required keys
 
-    minimum_keys = ['model_type', 'params', 'grid']
+    minimum_keys = ["model_type", "params", "grid"]
     for algo in specs:
         required_keys = minimum_keys
         algo_keys = list(specs[algo].keys())
         if set(algo_keys) != set(required_keys):
-            logger.warning("Algorithm %s has the wrong keys %s",
-                           algo, required_keys)
+            logger.warning("Algorithm %s has the wrong keys %s", algo, required_keys)
             logger.warning("Keys found instead: %s", algo_keys)
         else:
             # determine whether or not model type is valid
             model_types = {x.name: x.value for x in ModelType}
-            model_type = specs[algo]['model_type']
+            model_type = specs[algo]["model_type"]
             if model_type in model_types:
-                specs[algo]['model_type'] = ModelType(model_types[model_type])
+                specs[algo]["model_type"] = ModelType(model_types[model_type])
             else:
                 raise ValueError("algos.yml model:type %s unrecognized" % model_type)
 
@@ -339,6 +342,7 @@ def get_algos_config(cfg_dir):
 #
 # Function get_estimators
 #
+
 
 def get_estimators(alphapy_specs, model):
     r"""Define all the AlphaPy estimators based on the contents
@@ -360,58 +364,60 @@ def get_estimators(alphapy_specs, model):
 
     # Extract model data
 
-    n_estimators = model.specs['n_estimators']
-    n_jobs = model.specs['n_jobs']
-    seed = model.specs['seed']
-    verbosity = model.specs['verbosity']
+    n_estimators = model.specs["n_estimators"]
+    n_jobs = model.specs["n_jobs"]
+    seed = model.specs["seed"]
+    verbosity = model.specs["verbosity"]
 
     # Initialize estimator dictionary
     estimators = {}
 
     # Global parameter substitution fields
 
-    ps_fields = {'n_estimators' : 'n_estimators',
-                 'iterations'   : 'n_estimators',
-                 'n_jobs'       : 'n_jobs',
-                 'nthread'      : 'n_jobs',
-                 'thread_count' : 'n_jobs',
-                 'seed'         : 'seed',
-                 'random_state' : 'seed',
-                 'random_seed'  : 'seed',
-                 'verbosity'    : 'verbosity',
-                 'verbose'      : 'verbosity'}
+    ps_fields = {
+        "n_estimators": "n_estimators",
+        "iterations": "n_estimators",
+        "n_jobs": "n_jobs",
+        "nthread": "n_jobs",
+        "thread_count": "n_jobs",
+        "seed": "seed",
+        "random_state": "seed",
+        "random_seed": "seed",
+        "verbosity": "verbosity",
+        "verbose": "verbosity",
+    }
 
     # Safe substitution table: resolves ps_fields values (variable names) to
     # the actual local values. Replaces an earlier eval() pattern that allowed
     # arbitrary code execution when algos.yml content was attacker-controlled.
     ps_values = {
-        'n_estimators': n_estimators,
-        'n_jobs':       n_jobs,
-        'seed':         seed,
-        'verbosity':    verbosity,
+        "n_estimators": n_estimators,
+        "n_jobs": n_jobs,
+        "seed": seed,
+        "verbosity": verbosity,
     }
 
     # Get algorithm specifications
 
-    config_dir = SSEP.join([alphapy_specs['alphapy_root'], 'config'])
+    config_dir = SSEP.join([alphapy_specs["alphapy_root"], "config"])
     algo_specs = get_algos_config(config_dir)
 
     # Create estimators for all of the algorithms
 
     # Algorithms that need special verbosity handling (don't override their config)
-    lgb_algos = {'LGB', 'LGBR'}
+    lgb_algos = {"LGB", "LGBR"}
 
     for algo in algo_specs:
-        model_type = algo_specs[algo]['model_type']
-        params = algo_specs[algo]['params']
+        model_type = algo_specs[algo]["model_type"]
+        params = algo_specs[algo]["params"]
         for param in params:
             if param in ps_fields and isinstance(param, str):
                 # Skip verbosity substitution for LightGBM (needs -1 for silent)
-                if param in ('verbosity', 'verbose') and algo in lgb_algos:
+                if param in ("verbosity", "verbose") and algo in lgb_algos:
                     continue
-                algo_specs[algo]['params'][param] = ps_values[ps_fields[param]]
+                algo_specs[algo]["params"][param] = ps_values[ps_fields[param]]
         # Also substitute in grid values
-        grid = algo_specs[algo]['grid']
+        grid = algo_specs[algo]["grid"]
         for param in grid:
             if isinstance(grid[param], list):
                 new_list = []
@@ -424,19 +430,33 @@ def get_estimators(alphapy_specs, model):
             elif isinstance(grid[param], str) and grid[param] in ps_fields:
                 grid[param] = ps_values[ps_fields[grid[param]]]
         if is_window_algo(algo):
-            sequence = model.specs.get('sequence')
-            func = window_estimator_class(algo) if sequence and algo in model.algolist else None
+            sequence = model.specs.get("sequence")
+            func = (
+                window_estimator_class(algo)
+                if sequence and algo in model.algolist
+                else None
+            )
             algo_found = func is not None
             if algo in model.algolist and not sequence:
-                logger.warning("Algorithm %s reads raw windows; it needs the sequence section of model.yml", algo)
-            if algo_found and algo == 'CHART' and not {'open', 'high', 'low', 'close'} <= set(sequence['channels']):
-                logger.warning("Algorithm CHART draws bars from open, high, low and close; the sequence section's "
-                               "channels %s lack some of them, so it is skipped", sequence['channels'])
+                logger.warning(
+                    "Algorithm %s reads raw windows; it needs the sequence section of model.yml",
+                    algo,
+                )
+            if (
+                algo_found
+                and algo == "CHART"
+                and not {"open", "high", "low", "close"} <= set(sequence["channels"])
+            ):
+                logger.warning(
+                    "Algorithm CHART draws bars from open, high, low and close; the sequence section's "
+                    "channels %s lack some of them, so it is skipped",
+                    sequence["channels"],
+                )
                 algo_found = False
             if algo_found:
-                params['n_channels'], params['window'] = window_shape(sequence)
-                if 'channels' in func().get_params():
-                    params['channels'] = list(sequence['channels']) + [MASK]
+                params["n_channels"], params["window"] = window_shape(sequence)
+                if "channels" in func().get_params():
+                    params["channels"] = list(sequence["channels"]) + [MASK]
         else:
             try:
                 algo_found = True
@@ -448,10 +468,19 @@ def get_estimators(alphapy_specs, model):
             est = func(**params)
             # Wrap scale-sensitive algorithms in a Pipeline with StandardScaler
             # to prevent numerical overflow/underflow issues
-            scale_sensitive_algos = {'LOGR', 'KNN', 'KNR', 'LSVC', 'LSVM', 'SVM', 'RBF', 'LR'}
+            scale_sensitive_algos = {
+                "LOGR",
+                "KNN",
+                "KNR",
+                "LSVC",
+                "LSVM",
+                "SVM",
+                "RBF",
+                "LR",
+            }
             if algo in scale_sensitive_algos:
-                est = Pipeline([('scaler', StandardScaler()), ('estimator', est)])
-            grid = algo_specs[algo]['grid']
+                est = Pipeline([("scaler", StandardScaler()), ("estimator", est)])
+            grid = algo_specs[algo]["grid"]
             estimators[algo] = Estimator(algo, model_type, est, grid)
 
     # return the entire classifier list
