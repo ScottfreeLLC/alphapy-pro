@@ -15,6 +15,9 @@ on:
           - '3.12'
         default: '3.12'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -23,10 +26,10 @@ jobs:
         python-version: ${{ github.event.inputs.python-version == '3.12' && fromJSON('["3.12"]') || fromJSON('["3.12"]') }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -47,10 +50,34 @@ jobs:
       run: |
         pytest tests/ -v --cov=alphapy --cov-report=xml --cov-report=term-missing
 
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
+    - name: Save coverage report
+      uses: actions/upload-artifact@v7
       with:
-        file: ./coverage.xml
-        flags: unittests
-        name: codecov-umbrella
-        fail_ci_if_error: false
+        name: coverage
+        path: coverage.xml
+        if-no-files-found: error
+        retention-days: 1
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    # Only the uploader needs an OIDC token. Keep it out of the test environment.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          files: ./coverage.xml
+          disable_search: true
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: true

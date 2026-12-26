@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.inputs.skip-validation != 'true'
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Validate branch name
       run: |
@@ -46,10 +46,10 @@ jobs:
         python-version: ["3.12"]  # Quick test on latest supported version
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -72,7 +72,7 @@ jobs:
     if: github.event.action == 'opened' && github.event.inputs.test-only != 'true'
     steps:
     - name: Label PR based on branch name
-      uses: actions/github-script@v6
+      uses: actions/github-script@v9
       with:
         script: |
           const branchName = context.payload.pull_request.head.ref;
@@ -101,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft == false && github.event.inputs.test-only != 'true'
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
 

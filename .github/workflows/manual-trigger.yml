@@ -33,7 +33,7 @@ jobs:
 
     - name: Trigger Tests Workflow
       if: github.event.inputs.workflow == 'tests' || github.event.inputs.workflow == 'all'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v9
       with:
         script: |
           await github.rest.actions.createWorkflowDispatch({
@@ -46,7 +46,7 @@ jobs:
 
     - name: Trigger Pre-commit Workflow
       if: github.event.inputs.workflow == 'pre-commit' || github.event.inputs.workflow == 'all'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v9
       with:
         script: |
           await github.rest.actions.createWorkflowDispatch({
@@ -59,7 +59,7 @@ jobs:
 
     - name: Trigger Development Workflow
       if: github.event.inputs.workflow == 'development' || github.event.inputs.workflow == 'all'
-      uses: actions/github-script@v6
+      uses: actions/github-script@v9
       with:
         script: |
           await github.rest.actions.createWorkflowDispatch({
