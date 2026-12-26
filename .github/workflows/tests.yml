@@ -15,27 +15,41 @@ on:
           - '3.12'
         default: '3.12'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
     strategy:
       matrix:
         python-version: ${{ github.event.inputs.python-version == '3.12' && fromJSON('["3.12"]') || fromJSON('["3.12"]') }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: |
+          pyproject.toml
+          constraints.txt
+          .github/workflows/tests.yml
 
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y libjpeg-dev zlib1g-dev
         python -m pip install --upgrade pip
-        pip install -c constraints.txt -e ".[dev,test,explain]"
+        # Get only torch from the CPU index. Resolve its dependencies with the project.
+        python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu'
+        python -m pip install -c constraints.txt -e ".[dev,test,explain,sequence,deep]"
+        python -m pip check
 
     - name: Check Python code
       run: |
@@ -43,14 +57,77 @@ jobs:
         black --check --diff .
         flake8 . --count --statistics
 
-    - name: Test with pytest
-      run: |
-        pytest tests/ -v --cov=alphapy --cov-report=xml --cov-report=term-missing
-
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
+    - name: Cache the pinned Kronos model and tokenizer
+      uses: actions/cache@v5
       with:
-        file: ./coverage.xml
-        flags: unittests
-        name: codecov-umbrella
-        fail_ci_if_error: false
+        path: ${{ runner.temp }}/kronos
+        key: kronos-${{ hashFiles('alphapy/kronos_features.py') }}
+
+    - name: Fetch missing Kronos files before testing offline
+      env:
+        HF_HUB_CACHE: ${{ runner.temp }}/kronos
+      run: |
+        python - <<'PY'
+        from huggingface_hub import hf_hub_download
+        from alphapy.kronos_features import REVISIONS
+
+        for repo, revision in REVISIONS.items():
+            for filename in ("config.json", "model.safetensors"):
+                hf_hub_download(repo, filename, revision=revision)
+        PY
+
+    - name: Test with pytest
+      env:
+        HF_HUB_CACHE: ${{ runner.temp }}/kronos
+        HF_HUB_OFFLINE: '1'
+      run: |
+        pytest tests/ -v -rs --junitxml="${{ runner.temp }}/pytest.xml" \
+          --cov=alphapy --cov-report=xml --cov-report=term-missing
+
+    - name: Require the full suite with no skips
+      shell: python
+      run: |
+        import os
+        from pathlib import Path
+        from xml.etree import ElementTree
+
+        report = ElementTree.parse(Path(os.environ["RUNNER_TEMP"]) / "pytest.xml")
+        # A collection-time skip can hide an entire parametrized module.
+        cases = report.findall(".//testcase")
+        skipped = report.findall(".//skipped")
+        if skipped:
+            raise SystemExit(f"Unexpected skips: {len(skipped)}. See the pytest skip summary.")
+        if len(cases) < 160:
+            raise SystemExit(f"Expected at least 160 tests, found {len(cases)}.")
+
+    - name: Save coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        path: coverage.xml
+        archive: false
+        if-no-files-found: error
+        retention-days: 1
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    # Only the uploader needs an OIDC token. Keep it out of the test environment.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage.xml
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          files: ./coverage.xml
+          disable_search: true
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: true
