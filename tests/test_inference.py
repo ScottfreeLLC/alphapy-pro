@@ -97,18 +97,20 @@ def train(folder: Path) -> Path:
 
 def score(run: Path, frame: Path, *, mode="batch", history=None, algorithms=None, pandas=False, short=False):
     """Score a CSV of raw rows through ``alphapy.inference`` in a subprocess (read as training reads its files, or
-    with pandas and a labelled index). ``mode`` is ``batch`` (one call), ``rows`` (one call per row) or ``features``
-    (the feature matrix); ``history`` is None, ``"tail"`` (the training tail) or ``"follows"``
-    (``history_from_training``); ``short`` allows short window history."""
+    with pandas and a labelled index). ``batch`` and ``rows`` return probabilities in one call or one call per row.
+    ``both`` returns predictions and probabilities. ``features`` returns the feature matrix.
+    ``history`` is None, ``"tail"`` (the training tail) or ``"follows"`` (``history_from_training``).
+    ``short`` allows short window history."""
     out = frame.with_suffix(f".{mode}.pkl")
     code = textwrap.dedent(f"""
-        import pickle, sys
+        import pickle, sys, warnings
         import pandas as pd, polars as pl
         import alphapy
         from alphapy.frame import read_frame
         from alphapy.inference import load_run
         assert alphapy.__file__.startswith({str(ROOT)!r}), alphapy.__file__
         run = load_run({str(run)!r})
+        warnings.filterwarnings("error", message="X does not have valid feature names")
         frame = read_frame({str(frame.parent)!r}, {frame.stem!r}, 'csv', ',')
         if {pandas!r}:
             frame = pd.read_csv({str(frame)!r}).set_axis([f'row{{i}}' for i in range(frame.height)])
@@ -117,6 +119,9 @@ def score(run: Path, frame: Path, *, mode="batch", history=None, algorithms=None
         if {mode!r} == 'batch':
             result = run.predict_proba(frame, algorithms={algorithms!r}, history=history,
                                        allow_short_history={short!r})
+        elif {mode!r} == 'both':
+            result = run.predict_with_probabilities(frame, algorithms={algorithms!r}, history=history,
+                                                    allow_short_history={short!r})
         elif {mode!r} == 'rows':
             result = pd.concat([run.predict_proba(frame[i:i + 1], algorithms={algorithms!r}, history=history)
                                 .set_axis([i]) for i in range(frame.height)])
@@ -159,6 +164,38 @@ def tabular(tmp_path_factory):
 def test_predict_proba_reproduces_the_test_probabilities_of_every_algorithm_and_the_blend(tabular):
     folder, run, test_rows = tabular
     assert_reproduces(score(run, folder / "data/test.csv"), run, test_rows)
+
+
+@pytest.mark.parametrize("algo, calibration", [
+    ("LGB", None), ("LGB", "sigmoid"), ("LGB", "vennabers"), ("LGBR", None),
+])
+def test_lightgbm_reproduces_training_at_an_integer_split(tmp_path, algo, calibration):
+    """At the midpoint, 1_000_000_096 rounds up in float32 but is exact in float64.
+    LightGBM scores integer arrays through float32, so changing the input type can flip a prediction."""
+    config = tabular_config([algo])
+    config["features"] = yaml.safe_load((ROOT / "config/model.yml.template").read_text())["features"]
+    config["features"]["scaling"]["option"] = False
+    config["pipeline"]["number_jobs"] = 1
+    config["model"]["calibration"] = {"option": calibration is not None, "type": calibration or "sigmoid"}
+    if algo == "LGBR":
+        config["model"].update(type="regression", scoring_function="neg_mean_absolute_error")
+
+    def counters(values):
+        return pd.DataFrame({"date": pd.date_range("2020-01-01", periods=len(values)).strftime("%Y-%m-%d"),
+                             "counter": values, "label": (values > 1_000_000_096).astype(int)})
+
+    training = counters(np.tile([1_000_000_000, 1_000_000_192], 300))
+    test = counters(np.arange(1_000_000_000, 1_000_000_193))
+    run = train(make_project(tmp_path, config, training, test))
+    predictions, probabilities = score(run, tmp_path / "data/test.csv", mode="both")
+    expected = training_probabilities(run)
+    recorded = expected[f"pred_test_{algo.lower()}"]
+    assert recorded.nunique() > 1
+    np.testing.assert_allclose(predictions[algo], recorded, **TIGHT)
+    if algo == "LGBR":
+        assert probabilities is None
+    else:
+        np.testing.assert_allclose(probabilities[algo], expected["prob_test_lgb"], **TIGHT)
 
 
 def test_predict_mode_writes_the_test_probabilities_training_recorded(tabular):
