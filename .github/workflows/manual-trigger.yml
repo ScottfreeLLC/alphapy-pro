@@ -24,12 +24,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Display trigger information
+      env:
+        WORKFLOW: ${{ inputs.workflow }}
+        MESSAGE: ${{ inputs.message }}
       run: |
         echo "🚀 Manual workflow trigger initiated"
-        echo "Selected workflow: ${{ github.event.inputs.workflow }}"
-        echo "Message: ${{ github.event.inputs.message }}"
-        echo "Triggered by: ${{ github.actor }}"
-        echo "Branch: ${{ github.ref_name }}"
+        echo "Selected workflow: $WORKFLOW"
+        # Keep the message on one log line, including multiline dispatch inputs.
+        message=${MESSAGE//$'\r'/ }
+        printf 'Message: %s\n' "${message//$'\n'/ }"
+        echo "Triggered by: $GITHUB_ACTOR"
+        echo "Branch: $GITHUB_REF_NAME"
 
     - name: Trigger Tests Workflow
       if: github.event.inputs.workflow == 'tests' || github.event.inputs.workflow == 'all'

@@ -26,11 +26,11 @@ jobs:
 
     - name: Validate branch name
       run: |
-        branch_name="${{ github.head_ref }}"
+        branch_name="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
         echo "Branch name: $branch_name"
 
         # Check if branch follows naming convention
-        if [[ $branch_name =~ ^(feature|bugfix|hotfix)/[a-z0-9-]+ ]]; then
+        if [[ $branch_name =~ ^(feature|bugfix|hotfix)/[a-z0-9-]+$ ]]; then
           echo "✅ Branch name follows convention"
         else
           echo "❌ Branch name does not follow convention"
@@ -108,7 +108,7 @@ jobs:
     - name: Check if CHANGELOG.md was updated
       run: |
         # Check if this is a feature or bugfix that should update changelog
-        branch_name="${{ github.head_ref }}"
+        branch_name="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
         if [[ $branch_name =~ ^(feature|bugfix)/ ]]; then
           if git diff --name-only origin/develop...HEAD | grep -q "CHANGELOG.md"; then

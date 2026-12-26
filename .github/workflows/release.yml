@@ -38,28 +38,9 @@ jobs:
         path: dist/
 
   test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12"]
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
-      with:
-        python-version: ${{ matrix.python-version }}
-
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libjpeg-dev zlib1g-dev
-        python -m pip install --upgrade pip
-        pip install -c constraints.txt -e ".[test]"
-
-    - name: Test with pytest
-      run: pytest tests/ -v
+    uses: ./.github/workflows/tests.yml
+    with:
+      skip_coverage_upload: true
 
   publish:
     needs: [build, test]
