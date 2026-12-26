@@ -44,9 +44,9 @@ logger = logging.getLogger(__name__)
 def expand_dates(date_list):
     expanded_dates = []
     for item in date_list:
-        if type(item) == str:
+        if type(item) is str:
             expanded_dates.append(item)
-        elif type(item) == list:
+        elif type(item) is list:
             start_date = item[0]
             end_date = item[1]
             dates_dt = pd.date_range(start_date, end_date).tolist()
@@ -534,11 +534,7 @@ def next_event(rdate, events):
     event : RDate (int)
         Next event in RDate format.
     """
-    try:
-        event = next(e for e in events if e > rdate)
-    except:
-        event = 0
-    return event
+    return next((e for e in events if e > rdate), 0)
 
 
 #
@@ -561,11 +557,7 @@ def next_holiday(rdate, holidays):
     holiday : RDate (int)
         Next holiday in RDate format.
     """
-    try:
-        holiday = next(h for h in sorted(holidays.values()) if h > rdate)
-    except:
-        holiday = 0
-    return holiday
+    return next((h for h in sorted(holidays.values()) if h > rdate), 0)
 
 
 #
@@ -660,11 +652,7 @@ def previous_event(rdate, events):
     event : RDate (int)
         Previous event in RDate format.
     """
-    try:
-        event = next(e for e in sorted(events, reverse=True) if e < rdate)
-    except:
-        event = 0
-    return event
+    return next((e for e in sorted(events, reverse=True) if e < rdate), 0)
 
 
 #
@@ -687,11 +675,7 @@ def previous_holiday(rdate, holidays):
     holiday : RDate (int)
         Previous holiday in RDate format.
     """
-    try:
-        holiday = next(h for h in sorted(holidays.values(), reverse=True) if h < rdate)
-    except:
-        holiday = 0
-    return holiday
+    return next((h for h in sorted(holidays.values(), reverse=True) if h < rdate), 0)
 
 
 #

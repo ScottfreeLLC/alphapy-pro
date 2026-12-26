@@ -40,7 +40,6 @@ import numpy as np
 import pandas as pd
 import polars as pl
 import scipy.stats as sps
-from sklearn.base import clone
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import (
@@ -57,10 +56,9 @@ from sklearn.feature_selection import (
 from sklearn.impute import SimpleImputer
 from sklearn.manifold import Isomap
 from sklearn.model_selection import KFold
-from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures, StandardScaler
 
-from alphapy.estimators import worker_jobs
+from alphapy.estimators import single_threaded_clone, worker_jobs
 from alphapy.globals import LOFF, NULLTEXT, USEP, Encoders, ModelType, Scalers
 from alphapy.sequence import tabular
 from alphapy.variables import vparse
@@ -746,20 +744,28 @@ class FeaturePipeline:
                 ]
             )
         if specs["clustering"] or specs["pca"] or specs["isomap"]:
-            clean = np.nan_to_num(
-                base.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0
-            )
-            if fit:
-                self.fitted["reduction_scaler"] = StandardScaler().fit(clean)
-            scaled = finite_scaled(base, self.fitted["reduction_scaler"])
+            self._add_reductions(base, blocks, names, fit)
+        features = np.column_stack(blocks)
+        logger.info("New Feature Count : %d", features.shape[1])
+        return features, names
+
+    def _add_reductions(self, base, blocks, names, fit):
+        specs = self.specs
+        clean = np.nan_to_num(base.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+        if fit:
+            self.fitted["reduction_scaler"] = StandardScaler().fit(clean)
+        scaled = finite_scaled(base, self.fitted["reduction_scaler"])
         if specs["clustering"]:
             logger.info("Creating Clustering Features")
             for k in range(
                 specs["cluster_min"], specs["cluster_max"] + 1, specs["cluster_inc"]
             ):
-                make = lambda k=k: MiniBatchKMeans(
-                    n_clusters=k, random_state=specs["seed"], init="random"
-                )
+
+                def make(k=k):
+                    return MiniBatchKMeans(
+                        n_clusters=k, random_state=specs["seed"], init="random"
+                    )
+
                 blocks.append(
                     self._step(
                         f"cluster_{k}", make, scaled, fit, method="predict"
@@ -769,24 +775,27 @@ class FeaturePipeline:
         if specs["pca"]:
             logger.info("Creating PCA Features")
             for n in range(specs["pca_min"], specs["pca_max"] + 1, specs["pca_inc"]):
-                make = lambda n=n: PCA(n_components=n, whiten=specs["pca_whiten"])
+
+                def make(n=n):
+                    return PCA(n_components=n, whiten=specs["pca_whiten"])
+
                 blocks.append(self._step(f"pca_{n}", make, scaled, fit))
                 names.extend(USEP.join(["pca", str(n), str(j + 1)]) for j in range(n))
         if specs["isomap"]:
             logger.info("Creating Isomap Features")
-            make = lambda: Isomap(
-                n_neighbors=specs["iso_neighbors"],
-                n_components=specs["iso_components"],
-                n_jobs=specs["n_jobs"],
-            )
+
+            def make():
+                return Isomap(
+                    n_neighbors=specs["iso_neighbors"],
+                    n_components=specs["iso_components"],
+                    n_jobs=specs["n_jobs"],
+                )
+
             blocks.append(self._step("isomap", make, scaled, fit))
             names.extend(
                 USEP.join(["isomap", str(i + 1)])
                 for i in range(specs["iso_components"])
             )
-        features = np.column_stack(blocks)
-        logger.info("New Feature Count : %d", features.shape[1])
-        return features, names
 
     def _interactions(self, features, names, y, fit):
         r"""Append the scaled products of the features the training rows' univariate test selected."""
@@ -805,9 +814,12 @@ class FeaturePipeline:
             else:
                 raise TypeError("Unknown model type when creating interactions")
             self.poly_support = selector.fit(features, y).get_support()
-        make = lambda: PolynomialFeatures(
-            interaction_only=True, degree=specs["poly_degree"], include_bias=False
-        )
+
+        def make():
+            return PolynomialFeatures(
+                interaction_only=True, degree=specs["poly_degree"], include_bias=False
+            )
+
         products = self._step("poly", make, features[:, self.poly_support], fit)
         if fit:
             names.extend(self.fitted["poly"].get_feature_names_out())
@@ -903,31 +915,7 @@ def select_features_lofo(model, algo, est):
     # Calculate the feature importances.
     # Clone estimator and reduce threading to avoid contention with LOFO parallelism
 
-    lofo_est = clone(est)
-    thread_params = ["n_jobs", "nthread", "thread_count"]
-
-    def get_valid_init_params(estimator):
-        """Get params that are actually in the estimator's __init__ signature."""
-        import inspect
-
-        try:
-            sig = inspect.signature(estimator.__class__.__init__)
-            return set(sig.parameters.keys()) - {"self"}
-        except (ValueError, TypeError):
-            return set()
-
-    if isinstance(lofo_est, Pipeline):
-        inner_est = lofo_est.named_steps.get("estimator")
-        if inner_est:
-            valid_params = get_valid_init_params(inner_est)
-            for param in thread_params:
-                if param in valid_params:
-                    lofo_est.set_params(**{f"estimator__{param}": 1})
-    else:
-        valid_params = get_valid_init_params(lofo_est)
-        for param in thread_params:
-            if param in valid_params:
-                lofo_est.set_params(**{param: 1})
+    lofo_est = single_threaded_clone(est)
 
     cv = KFold(n_splits=cv_folds, shuffle=False)
     # Suppress LOFO's generic multithreading warning and stdout noise from multiprocessing

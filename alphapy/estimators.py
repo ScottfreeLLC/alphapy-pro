@@ -195,6 +195,31 @@ def is_window_algo(algo):
     return algo in WINDOW_ALGOS
 
 
+def get_valid_init_params(estimator):
+    """Return explicit constructor parameters."""
+    import inspect
+
+    try:
+        return set(inspect.signature(type(estimator).__init__).parameters) - {"self"}
+    except (ValueError, TypeError):
+        return set()
+
+
+def single_threaded_clone(estimator):
+    """Keep parallel search workers from nesting parallel fits."""
+    from sklearn.base import clone
+
+    result = clone(estimator)
+    pipeline = isinstance(result, Pipeline)
+    inner = result.named_steps.get("estimator") if pipeline else result
+    if inner is not None:
+        prefix = "estimator__" if pipeline else ""
+        options = {"n_jobs", "nthread", "thread_count", "num_threads"}
+        for key in options & get_valid_init_params(inner):
+            result.set_params(**{prefix + key: 1})
+    return result
+
+
 def worker_jobs(n_jobs, estimator):
     r"""Worker processes for a pool that fits ``estimator``: one when torch is loaded and the estimator is LightGBM.
 
@@ -344,6 +369,44 @@ def get_algos_config(cfg_dir):
 #
 
 
+def _resolve_grid(grid, substitutions):
+    for key, value in grid.items():
+        if isinstance(value, list):
+            grid[key] = [
+                substitutions.get(item, item) if isinstance(item, str) else item
+                for item in value
+            ]
+        elif isinstance(value, str):
+            grid[key] = substitutions.get(value, value)
+
+
+def _window_factory(model, algo, params):
+    sequence = model.specs.get("sequence")
+    func = window_estimator_class(algo) if sequence and algo in model.algolist else None
+    algo_found = func is not None
+    if algo in model.algolist and not sequence:
+        logger.warning(
+            "Algorithm %s reads raw windows; it needs the sequence section of model.yml",
+            algo,
+        )
+    if (
+        algo_found
+        and algo == "CHART"
+        and not {"open", "high", "low", "close"} <= set(sequence["channels"])
+    ):
+        logger.warning(
+            "Algorithm CHART draws bars from open, high, low and close; the sequence section's "
+            "channels %s lack some of them, so it is skipped",
+            sequence["channels"],
+        )
+        algo_found = False
+    if algo_found:
+        params["n_channels"], params["window"] = window_shape(sequence)
+        if "channels" in func().get_params():
+            params["channels"] = list(sequence["channels"]) + [MASK]
+    return func if algo_found else None
+
+
 def get_estimators(alphapy_specs, model):
     r"""Define all the AlphaPy estimators based on the contents
     of the ``algos.yml`` file.
@@ -404,67 +467,23 @@ def get_estimators(alphapy_specs, model):
 
     # Create estimators for all of the algorithms
 
-    # Algorithms that need special verbosity handling (don't override their config)
-    lgb_algos = {"LGB", "LGBR"}
-
-    for algo in algo_specs:
-        model_type = algo_specs[algo]["model_type"]
-        params = algo_specs[algo]["params"]
-        for param in params:
-            if param in ps_fields and isinstance(param, str):
-                # Skip verbosity substitution for LightGBM (needs -1 for silent)
-                if param in ("verbosity", "verbose") and algo in lgb_algos:
-                    continue
-                algo_specs[algo]["params"][param] = ps_values[ps_fields[param]]
-        # Also substitute in grid values
-        grid = algo_specs[algo]["grid"]
-        for param in grid:
-            if isinstance(grid[param], list):
-                new_list = []
-                for v in grid[param]:
-                    if isinstance(v, str) and v in ps_fields:
-                        new_list.append(ps_values[ps_fields[v]])
-                    else:
-                        new_list.append(v)
-                grid[param] = new_list
-            elif isinstance(grid[param], str) and grid[param] in ps_fields:
-                grid[param] = ps_values[ps_fields[grid[param]]]
+    substitutions = {key: ps_values[field] for key, field in ps_fields.items()}
+    for algo, spec in algo_specs.items():
+        model_type = spec["model_type"]
+        params = spec["params"]
+        for param in params.keys() & substitutions.keys():
+            # Preserve the configured silent mode for LightGBM.
+            if param in ("verbosity", "verbose") and algo in {"LGB", "LGBR"}:
+                continue
+            params[param] = substitutions[param]
+        _resolve_grid(spec["grid"], substitutions)
         if is_window_algo(algo):
-            sequence = model.specs.get("sequence")
-            func = (
-                window_estimator_class(algo)
-                if sequence and algo in model.algolist
-                else None
-            )
-            algo_found = func is not None
-            if algo in model.algolist and not sequence:
-                logger.warning(
-                    "Algorithm %s reads raw windows; it needs the sequence section of model.yml",
-                    algo,
-                )
-            if (
-                algo_found
-                and algo == "CHART"
-                and not {"open", "high", "low", "close"} <= set(sequence["channels"])
-            ):
-                logger.warning(
-                    "Algorithm CHART draws bars from open, high, low and close; the sequence section's "
-                    "channels %s lack some of them, so it is skipped",
-                    sequence["channels"],
-                )
-                algo_found = False
-            if algo_found:
-                params["n_channels"], params["window"] = window_shape(sequence)
-                if "channels" in func().get_params():
-                    params["channels"] = list(sequence["channels"]) + [MASK]
+            func = _window_factory(model, algo, params)
         else:
-            try:
-                algo_found = True
-                func = estimator_map[algo]
-            except Exception:
-                algo_found = False
+            func = estimator_map.get(algo)
+            if func is None:
                 logger.info("Algorithm %s not found (check package installation)", algo)
-        if algo_found:
+        if func is not None:
             est = func(**params)
             # Wrap scale-sensitive algorithms in a Pipeline with StandardScaler
             # to prevent numerical overflow/underflow issues

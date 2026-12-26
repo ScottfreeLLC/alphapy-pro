@@ -208,25 +208,28 @@ def _apply(op, args):
             "Greater": np.maximum,
             "Less": np.minimum,
         }[op](a, b)
+    return _apply_window(op, args)
+
+
+_ROLLING_STATS = {
+    "Mean": np.mean,
+    "Sum": np.sum,
+    "Std": np.std,
+    "Var": np.var,
+    "Max": np.max,
+    "Min": np.min,
+    "Med": np.median,
+}
+
+
+def _apply_window(op, args):
     x, d = args[0], args[-1]
     if op == "Ref":
         return _shift(x, d)
     if op == "Delta":
         return x - _shift(x, d)
-    if op == "Mean":
-        return _rolling(x, d, lambda v: v.mean(axis=-1))
-    if op == "Sum":
-        return _rolling(x, d, lambda v: v.sum(axis=-1))
-    if op == "Std":
-        return _rolling(x, d, lambda v: v.std(axis=-1))
-    if op == "Var":
-        return _rolling(x, d, lambda v: v.var(axis=-1))
-    if op == "Max":
-        return _rolling(x, d, lambda v: v.max(axis=-1))
-    if op == "Min":
-        return _rolling(x, d, lambda v: v.min(axis=-1))
-    if op == "Med":
-        return _rolling(x, d, lambda v: np.median(v, axis=-1))
+    if op in _ROLLING_STATS:
+        return _rolling(x, d, lambda v: _ROLLING_STATS[op](v, axis=-1))
     if op == "Mad":
         return _rolling(
             x, d, lambda v: np.abs(v - v.mean(axis=-1, keepdims=True)).mean(axis=-1)

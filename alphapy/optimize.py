@@ -37,11 +37,11 @@ import numpy as np
 import optuna
 from optuna.distributions import CategoricalDistribution
 from optuna_integration.sklearn import OptunaSearchCV
-from sklearn.base import clone
 from sklearn.feature_selection import RFECV
 from sklearn.pipeline import Pipeline
 
-from alphapy.estimators import worker_jobs
+from alphapy import estimators
+from alphapy.estimators import single_threaded_clone, worker_jobs
 from alphapy.model import apply_feature_selection_support
 
 #
@@ -51,20 +51,9 @@ from alphapy.model import apply_feature_selection_support
 logger = logging.getLogger(__name__)
 
 
-#
-# Helper function to get valid __init__ params
-#
-
-
 def get_valid_init_params(estimator):
-    """Get params that are actually in the estimator's __init__ signature."""
-    import inspect
-
-    try:
-        sig = inspect.signature(estimator.__class__.__init__)
-        return set(sig.parameters.keys()) - {"self"}
-    except (ValueError, TypeError):
-        return set()
+    """Return the estimator's explicit constructor parameters."""
+    return estimators.get_valid_init_params(estimator)
 
 
 #
@@ -173,20 +162,7 @@ def rfecv_search(model, algo):
 
     # Perform Recursive Feature Elimination
     # Clone estimator and set to single-threaded to avoid nested parallelism with RFECV
-    rfe_est = clone(estimator)
-    thread_params = ["n_jobs", "nthread", "thread_count", "num_threads"]
-    if isinstance(rfe_est, Pipeline):
-        inner_est = rfe_est.named_steps.get("estimator")
-        if inner_est:
-            valid_params = get_valid_init_params(inner_est)
-            for param in thread_params:
-                if param in valid_params:
-                    rfe_est.set_params(**{f"estimator__{param}": 1})
-    else:
-        valid_params = get_valid_init_params(rfe_est)
-        for param in thread_params:
-            if param in valid_params:
-                rfe_est.set_params(**{param: 1})
+    rfe_est = single_threaded_clone(estimator)
 
     if X_train.shape[1] < 2:
         logger.info(
@@ -330,37 +306,17 @@ def hyper_grid_search(model, estimator):
 
     # Extract model data
     X_train = apply_feature_selection_support(model, algo, model.X_train)
-    try:
-        support = model.support[algo]
+    support = model.support.get(algo)
+    if support is not None and len(support) == X_train.shape[1]:
         X_train = X_train[:, support]
-    except:
-        pass
     y_train = model.y_train
 
     # Clone estimator and set to single-threaded to avoid nested parallelism with Optuna
-    optuna_est = clone(est)
-    thread_params = ["n_jobs", "nthread", "thread_count", "num_threads"]
-
-    # Handle Pipeline estimators - need to prefix params correctly
+    optuna_est = single_threaded_clone(est)
     if isinstance(optuna_est, Pipeline):
-        # For pipelines, prefix with the estimator step name
-        prefixed_params = {}
-        for k, v in param_distributions.items():
-            prefixed_params[f"estimator__{k}"] = v
-        param_distributions = prefixed_params
-        # Set estimator threading to 1
-        inner_est = optuna_est.named_steps.get("estimator")
-        if inner_est:
-            valid_params = get_valid_init_params(inner_est)
-            for param in thread_params:
-                if param in valid_params:
-                    optuna_est.set_params(**{f"estimator__{param}": 1})
-    else:
-        # Set estimator threading to 1
-        valid_params = get_valid_init_params(optuna_est)
-        for param in thread_params:
-            if param in valid_params:
-                optuna_est.set_params(**{param: 1})
+        param_distributions = {
+            f"estimator__{k}": v for k, v in param_distributions.items()
+        }
 
     n_jobs = model.specs["n_jobs"]
     search = OptunaSearchCV(

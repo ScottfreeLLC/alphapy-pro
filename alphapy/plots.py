@@ -56,14 +56,11 @@
 import logging
 import math
 
-import matplotlib
-from bokeh.plotting import figure, output_file, show
-
-matplotlib.use("PS")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from bokeh.plotting import figure, output_file, show
 from sklearn.calibration import calibration_curve
 from sklearn.inspection import PartialDependenceDisplay
 from sklearn.metrics import auc, confusion_matrix, roc_curve
@@ -77,6 +74,8 @@ from alphapy.globals import BSEP, Q1, Q3, SSEP, USEP, ModelType, Partition, data
 # Initialize logger
 #
 
+# Keep the original non-interactive backend for batch reports.
+plt.switch_backend("PS")
 logger = logging.getLogger(__name__)
 
 
@@ -437,7 +436,7 @@ def plot_importances(model, partition):
                 # get feature importances
                 importances = model.importances[algo]
                 imp_flag = True
-            except:
+            except KeyError:
                 imp_flag = False
             if imp_flag:
                 # get feature name indices

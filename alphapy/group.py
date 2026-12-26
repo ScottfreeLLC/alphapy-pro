@@ -80,7 +80,7 @@ class Group(object):
 
     def __init__(self, name, space=Space(), dynamic=True, members=set()):
         # code
-        if not name in Group.groups:
+        if name not in Group.groups:
             self.name = name
             self.space = space
             self.dynamic = dynamic
@@ -169,7 +169,7 @@ class Group(object):
         """
         if self.dynamic:
             nonefound = not any([self.member(item) for item in remlist])
-            if nonefound == True:
+            if nonefound:
                 logger.info("Members to remove not found")
             else:
                 removed = []

@@ -116,7 +116,7 @@ class TestValidationFunctions:
             "_private",
         ]
         for name in valid_names:
-            assert valid_name(name) == True
+            assert valid_name(name) is True
 
     def test_valid_name_with_invalid_names(self):
         """Test valid_name with invalid names."""
@@ -128,4 +128,4 @@ class TestValidationFunctions:
             "test.name",  # contains dot
         ]
         for name in invalid_names:
-            assert valid_name(name) == False
+            assert valid_name(name) is False

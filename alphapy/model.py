@@ -22,39 +22,22 @@
 ################################################################################
 
 
-#
-# Suppress Warnings
-#
-
-import warnings
-
-import pandas as pd
-import polars as pl
-from sklearn.exceptions import ConvergenceWarning
-
-warnings.simplefilter(action="ignore", category=DeprecationWarning)
-warnings.simplefilter(action="ignore", category=FutureWarning)
-warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
-warnings.simplefilter(action="ignore", category=ConvergenceWarning)
-
-
-#
-# Imports
-#
-
 import importlib.metadata
 import json
 import logging
 import os
-import sys
+import warnings
 from copy import copy
 from datetime import datetime
 
 import joblib
 import numpy as np
+import pandas as pd
+import polars as pl
 import yaml
 from scipy import stats
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import (
     accuracy_score,
     auc,
@@ -100,6 +83,12 @@ from alphapy.globals import (
     Scalers,
     datasets,
 )
+
+warnings.simplefilter(action="ignore", category=DeprecationWarning)
+warnings.simplefilter(action="ignore", category=FutureWarning)
+warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
+warnings.simplefilter(action="ignore", category=ConvergenceWarning)
+
 
 #
 # Initialize logger
@@ -199,7 +188,7 @@ class Model:
         # algorithms
         try:
             self.algolist = self.specs["algorithms"]
-        except:
+        except KeyError:
             raise KeyError("Model specs must include the key: algorithms")
         self.best_algo = None
         # feature names
@@ -458,7 +447,7 @@ def get_model_config(directory="."):
 
     try:
         specs["transforms"] = cfg["transforms"]
-    except:
+    except KeyError:
         specs["transforms"] = None
         logger.info("No transforms Found")
 
@@ -893,6 +882,74 @@ def algo_matrix(model, algo, X):
     return X, names
 
 
+def _fit_xgb(model, est, X_train_np, y_train_np):
+    """Fit on a validation split across supported XGBoost early stopping APIs."""
+    esr = model.specs["esr"]
+    scorer = model.specs["scorer"]
+    seed = model.specs["seed"]
+    shuffle = model.specs["shuffle"]
+    split = model.specs["split"]
+    ts_option = model.specs["ts_option"]
+    if ts_option:
+        shuffle_flag = False
+    else:
+        shuffle_flag = shuffle
+    X1, X2, y1, y2 = train_test_split(
+        X_train_np,
+        y_train_np,
+        test_size=split,
+        random_state=seed,
+        shuffle=shuffle_flag,
+    )
+    eval_set = [(X1, y1), (X2, y2)]
+    eval_metric = xgb_score_map[scorer]
+    # For newer XGBoost versions, set eval_metric in estimator if possible
+    if hasattr(est, "set_params"):
+        est.set_params(eval_metric=eval_metric)
+
+    # Handle early stopping for different XGBoost versions
+    try:
+        # Try newer XGBoost callback approach
+        import xgboost as xgb
+
+        callback = xgb.callback.EarlyStopping(rounds=esr)
+        est.fit(X1, y1, eval_set=eval_set, callbacks=[callback])
+    except (AttributeError, TypeError):
+        # Fallback to older approach
+        try:
+            est.fit(X1, y1, eval_set=eval_set, early_stopping_rounds=esr)
+        except TypeError:
+            # If both fail, fit without early stopping
+            est.fit(X1, y1, eval_set=eval_set)
+
+
+def _store_fit(model, algo, est):
+    # Store the estimator
+    model.estimators[algo] = est
+
+    # Copy feature name master into feature names per algorithm
+    support = get_feature_selection_support(model, algo)
+    if support is None:
+        model.fnames_algo[algo] = list(model.feature_names)
+    else:
+        model.fnames_algo[algo] = list(np.array(model.feature_names)[support])
+    from alphapy.estimators import is_window_algo
+
+    if model.specs.get("n_tabular") is not None and is_window_algo(algo):
+        model.fnames_algo[algo] = list(model.window_names)
+
+    # Record importances and coefficients if necessary.
+
+    if hasattr(est, "feature_importances_"):
+        model.importances[algo] = est.feature_importances_
+
+    if hasattr(est, "coef_"):
+        model.coefs[algo] = est.coef_
+
+    # Save the estimator in the model and return the model
+    return model
+
+
 def first_fit(model, algo, est):
     r"""Fit the model before optimization.
 
@@ -925,14 +982,11 @@ def first_fit(model, algo, est):
     # Extract model parameters.
 
     cv_folds = model.specs["cv_folds"]
-    esr = model.specs["esr"]
+
     model_type = model.specs["model_type"]
     n_jobs = model.specs["n_jobs"]
     scorer = model.specs["scorer"]
-    seed = model.specs["seed"]
     shuffle = model.specs["shuffle"]
-    split = model.specs["split"]
-    ts_option = model.specs["ts_option"]
     verbosity = model.specs["verbosity"]
 
     # Extract model data.
@@ -953,37 +1007,7 @@ def first_fit(model, algo, est):
     if model_type == ModelType.ranking:
         est.fit(X_train_np, y_train_np, group=groups_train)
     elif algo_xgb and scorer in xgb_score_map:
-        if ts_option:
-            shuffle_flag = False
-        else:
-            shuffle_flag = shuffle
-        X1, X2, y1, y2 = train_test_split(
-            X_train_np,
-            y_train_np,
-            test_size=split,
-            random_state=seed,
-            shuffle=shuffle_flag,
-        )
-        eval_set = [(X1, y1), (X2, y2)]
-        eval_metric = xgb_score_map[scorer]
-        # For newer XGBoost versions, set eval_metric in estimator if possible
-        if hasattr(est, "set_params"):
-            est.set_params(eval_metric=eval_metric)
-
-        # Handle early stopping for different XGBoost versions
-        try:
-            # Try newer XGBoost callback approach
-            import xgboost as xgb
-
-            callback = xgb.callback.EarlyStopping(rounds=esr)
-            est.fit(X1, y1, eval_set=eval_set, callbacks=[callback])
-        except (AttributeError, TypeError):
-            # Fallback to older approach
-            try:
-                est.fit(X1, y1, eval_set=eval_set, early_stopping_rounds=esr)
-            except TypeError:
-                # If both fail, fit without early stopping
-                est.fit(X1, y1, eval_set=eval_set)
+        _fit_xgb(model, est, X_train_np, y_train_np)
     else:
         est.fit(X_train_np, y_train_np)
 
@@ -1007,30 +1031,7 @@ def first_fit(model, algo, est):
         )
         logger.info("Cross-Validation Scores: %s", scores)
 
-    # Store the estimator
-    model.estimators[algo] = est
-
-    # Copy feature name master into feature names per algorithm
-    support = get_feature_selection_support(model, algo)
-    if support is None:
-        model.fnames_algo[algo] = list(model.feature_names)
-    else:
-        model.fnames_algo[algo] = list(np.array(model.feature_names)[support])
-    from alphapy.estimators import is_window_algo
-
-    if model.specs.get("n_tabular") is not None and is_window_algo(algo):
-        model.fnames_algo[algo] = list(model.window_names)
-
-    # Record importances and coefficients if necessary.
-
-    if hasattr(est, "feature_importances_"):
-        model.importances[algo] = est.feature_importances_
-
-    if hasattr(est, "coef_"):
-        model.coefs[algo] = est.coef_
-
-    # Save the estimator in the model and return the model
-    return model
+    return _store_fit(model, algo, est)
 
 
 #
@@ -1252,11 +1253,7 @@ def select_best_model(model, partition):
 
     # Initialize best parameters.
 
-    maximize = True if scorers[scorer][1] == Objective.maximize else False
-    if maximize:
-        best_score = -sys.float_info.max
-    else:
-        best_score = sys.float_info.max
+    maximize = scorers[scorer][1] == Objective.maximize
 
     # Initialize the model selection process.
 
@@ -1309,12 +1306,8 @@ def select_best_model(model, partition):
 
     # Record support vector for any recursive feature elimination
 
-    if rfe and "XGB" not in best_algo:
-        try:
-            model.feature_map["rfe_support"] = model.support[best_algo]
-        except:
-            # no RFE support for best algorithm
-            pass
+    if rfe and "XGB" not in best_algo and best_algo in model.support:
+        model.feature_map["rfe_support"] = model.support[best_algo]
 
     # Return the model with best estimator and predictions.
 
@@ -1328,6 +1321,109 @@ def select_best_model(model, partition):
 #
 # Function generate_metrics
 #
+
+
+def _kendall_tau(expected, predicted, groups):
+    group_indices = list(np.cumsum(groups))
+    group_indices.insert(0, 0)
+    scores = []
+    for i, _ in enumerate(groups):
+        group_exp = expected[group_indices[i] : group_indices[i + 1]]
+        group_pred = predicted[group_indices[i] : group_indices[i + 1]]
+        kt_values = stats.kendalltau(group_exp, group_pred)
+        kt_score = kt_values.correlation
+        if not np.isnan(kt_score):
+            scores.append(kt_score)
+    return np.mean(scores)
+
+
+def _roc_auc(expected, probas):
+    fpr, tpr, _ = roc_curve(expected, probas)
+    return auc(fpr, tpr)
+
+
+def _has_metrics_targets(expected, partition):
+    empty = expected.is_empty() if hasattr(expected, "is_empty") else expected.empty
+    if empty:
+        logger.info("No labels for generating %s metrics", partition)
+        return False
+    # Check if test set has actual results to evaluate
+    # Handle both Series and DataFrame cases
+    if hasattr(expected, "iloc"):
+        values_to_check = (
+            expected.iloc[:, 0] if hasattr(expected, "columns") else expected
+        )
+    else:
+        values_to_check = expected
+    # Drop nulls before uniqueness check: live_results runs may have all-null
+    # targets (pure inference), which np.unique cannot sort.
+    if hasattr(values_to_check, "drop_nulls"):
+        values_to_check = values_to_check.drop_nulls()
+    elif hasattr(values_to_check, "dropna"):
+        values_to_check = values_to_check.dropna()
+    values_arr = np.asarray(values_to_check)
+    if values_arr.dtype == object:
+        mask = np.array([v is not None for v in values_arr], dtype=bool)
+        values_arr = values_arr[mask]
+    if len(values_arr) == 0:
+        logger.info(
+            "Skipping metrics for %s: all target values are null (pure inference)",
+            partition,
+        )
+        return False
+    unique_values = np.unique(values_arr)
+    if len(unique_values) == 1:
+        logger.info(
+            "Skipping metrics for %s: all targets are %s (no games with results yet)",
+            partition,
+            unique_values[0],
+        )
+        return False
+    return True
+
+
+def _score_algorithm(model, algo, partition, expected, groups):
+    """Report other metrics even when one scorer cannot handle the targets."""
+    predicted = model.preds[algo, partition]
+    model_type = model.specs["model_type"]
+
+    def record(name, scorer, *args, **kwargs):
+        try:
+            model.metrics[algo, partition, name] = scorer(*args, **kwargs)
+        except (ValueError, TypeError, ArithmeticError, IndexError) as exc:
+            logger.info("Could not calculate %s for %s: %s", name, algo, exc)
+
+    if model_type == ModelType.classification:
+        probas = model.probas[algo, partition]
+        record("accuracy", accuracy_score, expected, predicted)
+        record("average_precision", average_precision_score, expected, probas)
+        record("balanced_accuracy", balanced_accuracy_score, expected, predicted)
+        record("neg_brier_score", brier_score_loss, expected, probas)
+        record("matthews_corrcoef", matthews_corrcoef, expected, predicted)
+        record("cohen_kappa", cohen_kappa_score, expected, predicted)
+        record("confusion_matrix", confusion_matrix, expected, predicted)
+        record("f1", f1_score, expected, predicted)
+        record("f1_weighted", f1_score, expected, predicted, average="weighted")
+        record("neg_log_loss", log_loss, expected, probas)
+        record("precision", precision_score, expected, predicted)
+        record("recall", recall_score, expected, predicted)
+        record("roc_auc", _roc_auc, expected, probas)
+    elif model_type == ModelType.regression:
+        record("explained_variance", explained_variance_score, expected, predicted)
+        record("neg_mean_absolute_error", mean_absolute_error, expected, predicted)
+        record(
+            "neg_mean_absolute_percentage_error",
+            mean_absolute_percentage_error,
+            expected,
+            predicted,
+        )
+        record("neg_median_absolute_error", median_absolute_error, expected, predicted)
+        record("neg_mean_squared_error", mean_squared_error, expected, predicted)
+        record("r2", r2_score, expected, predicted)
+    elif model_type == ModelType.ranking:
+        record("dcg_score", dcg_score, [expected], [predicted])
+        record("kendall_tau", _kendall_tau, expected, predicted, groups)
+        record("ndcg_score", ndcg_score, [expected], [predicted])
 
 
 def generate_metrics(model, partition):
@@ -1364,10 +1460,6 @@ def generate_metrics(model, partition):
     logger.info("=" * 80)
     logger.info("Metrics for: %s", partition)
 
-    # Extract model parameters
-
-    model_type = model.specs["model_type"]
-
     # Extract model data
 
     if partition == Partition.train:
@@ -1379,224 +1471,44 @@ def generate_metrics(model, partition):
     else:
         raise ValueError("Invalid Partition: %s", partition)
 
-    # Kendall Tau Function
-
-    def kendall_tau(expected, predicted):
-        group_indices = list(np.cumsum(groups))
-        group_indices.insert(0, 0)
-        scores = []
-        for i, _ in enumerate(groups):
-            group_exp = expected[group_indices[i] : group_indices[i + 1]]
-            group_pred = predicted[group_indices[i] : group_indices[i + 1]]
-            kt_values = stats.kendalltau(group_exp, group_pred)
-            kt_score = kt_values.correlation
-            if not np.isnan(kt_score):
-                scores.append(kt_score)
-        return np.mean(scores)
-
-    # Generate Metrics
-
-    if not (expected.is_empty() if hasattr(expected, "is_empty") else expected.empty):
-        # Check if test set has actual results to evaluate
-        # Handle both Series and DataFrame cases
-        if hasattr(expected, "iloc"):
-            values_to_check = (
-                expected.iloc[:, 0] if hasattr(expected, "columns") else expected
-            )
-        else:
-            values_to_check = expected
-        # Drop nulls before uniqueness check: live_results runs may have all-null
-        # targets (pure inference), which np.unique cannot sort.
-        if hasattr(values_to_check, "drop_nulls"):
-            values_to_check = values_to_check.drop_nulls()
-        elif hasattr(values_to_check, "dropna"):
-            values_to_check = values_to_check.dropna()
-        values_arr = np.asarray(values_to_check)
-        if values_arr.dtype == object:
-            mask = np.array([v is not None for v in values_arr], dtype=bool)
-            values_arr = values_arr[mask]
-        if len(values_arr) == 0:
-            logger.info(
-                "Skipping metrics for %s: all target values are null (pure inference)",
-                partition,
-            )
-            return model, False
-        unique_values = np.unique(values_arr)
-        if len(unique_values) == 1:
-            logger.info(
-                "Skipping metrics for %s: all targets are %s (no games with results yet)",
-                partition,
-                unique_values[0],
-            )
-            return model, False
-
-        algolist = copy(model.algolist)
-        if len(algolist) > 1:
-            algolist.append("BLEND")
-        # get the metrics for each algorithm
-        for algo in algolist:
-            # get predictions for the given algorithm
-            predicted = model.preds[(algo, partition)]
-            # Classification Metrics
-            if model_type == ModelType.classification:
-                probas = model.probas[(algo, partition)]
-                try:
-                    model.metrics[(algo, partition, "accuracy")] = accuracy_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("Accuracy Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "average_precision")] = (
-                        average_precision_score(expected, probas)
-                    )
-                except:
-                    logger.info("Average Precision Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "balanced_accuracy")] = (
-                        balanced_accuracy_score(expected, predicted)
-                    )
-                except:
-                    logger.info("Balanced Accuracy Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "neg_brier_score")] = (
-                        brier_score_loss(expected, probas)
-                    )
-                except:
-                    logger.info("Brier Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "matthews_corrcoef")] = (
-                        matthews_corrcoef(expected, predicted)
-                    )
-                except:
-                    logger.info("Matthews Correlation Coefficient not calculated")
-                try:
-                    model.metrics[(algo, partition, "cohen_kappa")] = cohen_kappa_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("Cohen's Kappa Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "confusion_matrix")] = (
-                        confusion_matrix(expected, predicted)
-                    )
-                except:
-                    logger.info("Confusion Matrix not calculated")
-                try:
-                    model.metrics[(algo, partition, "f1")] = f1_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("F1 Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "f1_weighted")] = f1_score(
-                        expected, predicted, average="weighted"
-                    )
-                except:
-                    logger.info("F1 Weighted Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "neg_log_loss")] = log_loss(
-                        expected, probas
-                    )
-                except:
-                    logger.info("Log Loss not calculated")
-                try:
-                    model.metrics[(algo, partition, "precision")] = precision_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("Precision Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "recall")] = recall_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("Recall Score not calculated")
-                try:
-                    fpr, tpr, _ = roc_curve(expected, probas)
-                    model.metrics[(algo, partition, "roc_auc")] = auc(fpr, tpr)
-                except:
-                    logger.info("ROC AUC Score not calculated")
-            # Regression Metrics
-            elif model_type == ModelType.regression:
-                try:
-                    model.metrics[(algo, partition, "explained_variance")] = (
-                        explained_variance_score(expected, predicted)
-                    )
-                except:
-                    logger.info("Explained Variance Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "neg_mean_absolute_error")] = (
-                        mean_absolute_error(expected, predicted)
-                    )
-                except:
-                    logger.info("Mean Absolute Error not calculated")
-                try:
-                    model.metrics[
-                        (algo, partition, "neg_mean_absolute_percentage_error")
-                    ] = mean_absolute_percentage_error(expected, predicted)
-                except:
-                    logger.info("Mean Absolute Percentage Error not calculated")
-                try:
-                    model.metrics[(algo, partition, "neg_median_absolute_error")] = (
-                        median_absolute_error(expected, predicted)
-                    )
-                except:
-                    logger.info("Median Absolute Error not calculated")
-                try:
-                    model.metrics[(algo, partition, "neg_mean_squared_error")] = (
-                        mean_squared_error(expected, predicted)
-                    )
-                except:
-                    logger.info("Mean Squared Error not calculated")
-                try:
-                    model.metrics[(algo, partition, "r2")] = r2_score(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("R-Squared Score not calculated")
-            # ranking Metrics
-            elif model_type == ModelType.ranking:
-                try:
-                    model.metrics[(algo, partition, "dcg_score")] = dcg_score(
-                        [expected], [predicted]
-                    )
-                except:
-                    logger.info("DCG Score not calculated")
-                try:
-                    model.metrics[(algo, partition, "kendall_tau")] = kendall_tau(
-                        expected, predicted
-                    )
-                except:
-                    logger.info("Kendall Tau not calculated")
-                try:
-                    model.metrics[(algo, partition, "ndcg_score")] = ndcg_score(
-                        [expected], [predicted]
-                    )
-                except:
-                    logger.info("NDCG Score not calculated")
-        # log the metrics for each algorithm
-        for algo in algolist:
-            logger.info("-" * 80)
-            logger.info("Algorithm: %s", algo)
-            metrics = [
-                (k[2], v)
-                for k, v in list(model.metrics.items())
-                if k[0] == algo and k[1] == partition
-            ]
-            for key, value in sorted(metrics):
-                svalue = str(value)
-                svalue.replace("\n", " ")
-                logger.info("%s: %s", key, svalue)
-        return model, True
-    else:
-        logger.info("No labels for generating %s metrics", partition)
+    if not _has_metrics_targets(expected, partition):
         return model, False
+
+    algolist = copy(model.algolist)
+    if len(algolist) > 1:
+        algolist.append("BLEND")
+    # get the metrics for each algorithm
+    for algo in algolist:
+        _score_algorithm(model, algo, partition, expected, groups)
+    # log the metrics for each algorithm
+    for algo in algolist:
+        logger.info("-" * 80)
+        logger.info("Algorithm: %s", algo)
+        metrics = [
+            (k[2], v)
+            for k, v in list(model.metrics.items())
+            if k[0] == algo and k[1] == partition
+        ]
+        for key, value in sorted(metrics):
+            svalue = str(value)
+            svalue = svalue.replace("\n", " ")
+            logger.info("%s: %s", key, svalue)
+    return model, True
 
 
 #
 # Function save_predictions
 #
+
+
+def _prediction_frame(model, partition):
+    if partition == Partition.train:
+        return pl.concat([model.df_X_train, model.df_y_train], how="horizontal")
+    if partition == Partition.test:
+        if model.test_labels:
+            return pl.concat([model.df_X_test, model.df_y_test], how="horizontal")
+        return model.df_X_test.clone()
+    raise ValueError("Invalid Partition: %s", partition)
 
 
 def save_predictions(model, partition, output_file=None):
@@ -1645,18 +1557,7 @@ def save_predictions(model, partition, output_file=None):
     data_dir = SSEP.join([directory, "data"])
     output_dir = SSEP.join([run_dir, "output"])
 
-    # Join train and test files
-
-    df_master = pl.DataFrame()
-    if partition == Partition.train:
-        df_master = pl.concat([model.df_X_train, model.df_y_train], how="horizontal")
-    elif partition == Partition.test:
-        if model.test_labels:
-            df_master = pl.concat([model.df_X_test, model.df_y_test], how="horizontal")
-        else:
-            df_master = model.df_X_test.clone()
-    else:
-        raise ValueError("Invalid Partition: %s", partition)
+    df_master = _prediction_frame(model, partition)
 
     # Iterate through tags, including algorithms.
 

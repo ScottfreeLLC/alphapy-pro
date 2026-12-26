@@ -41,34 +41,24 @@
 #
 
 
-#
-# Suppress Warnings
-#
-
-import warnings
-
-import pandas as pd
-
-warnings.simplefilter(action="ignore", category=DeprecationWarning)
-warnings.simplefilter(action="ignore", category=FutureWarning)
-warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
-
-#
-# Imports
-#
-
 import builtins
 import logging
 import re
 import sys
+import warnings
 from collections import OrderedDict
+from functools import lru_cache
 from importlib import import_module
+
+import pandas as pd
 
 from alphapy.alias import get_alias
 from alphapy.globals import LOFF, ROFF, USEP
 from alphapy.utilities import valid_name
 
-# AlphaPy Imports
+warnings.simplefilter(action="ignore", category=DeprecationWarning)
+warnings.simplefilter(action="ignore", category=FutureWarning)
+warnings.simplefilter(action="ignore", category=pd.errors.PerformanceWarning)
 
 
 #
@@ -127,7 +117,7 @@ class Variable:
             ]
             logger.info("Expression '%s' already exists for key %s", expr, key)
             return
-        if replace or not name in Variable.variables:
+        if replace or name not in Variable.variables:
             if not valid_name(name):
                 logger.info("Invalid variable key: %s", name)
             else:
@@ -435,6 +425,15 @@ def vexpr(f, v):
 #
 
 
+def _parse_parameter(param):
+    for convert in (int, float):
+        try:
+            return convert(param)
+        except (ValueError, TypeError):
+            continue
+    return param
+
+
 def vfunc(f, v, vfuncs):
     r"""Find a function for defining a variable.
 
@@ -462,17 +461,7 @@ def vfunc(f, v, vfuncs):
     """
 
     _, root, _, plist, _ = vparse(v)
-    # Convert the parameter list and prepend the data frame
-    newlist = []
-    for param in plist:
-        try:
-            newlist.append(int(param))
-        except:
-            try:
-                newlist.append(float(param))
-            except:
-                newlist.append(param)
-    newlist.insert(0, f)
+    newlist = [f, *(_parse_parameter(param) for param in plist)]
     # Find the module and function
     module = None
     func_name = root
@@ -545,7 +534,14 @@ def vexec(f, v, vfuncs=None):
         if veval:
             try:
                 f[vxlag] = f.eval(veval)
-            except:
+            except (
+                ValueError,
+                TypeError,
+                NameError,
+                SyntaxError,
+                ArithmeticError,
+                KeyError,
+            ):
                 logger.info("Variable %s: %s could not be evaluated", vxlag, veval)
         else:
             # Must be a function call
@@ -565,8 +561,6 @@ def vexec(f, v, vfuncs=None):
 #
 # Function cached_vtree
 #
-
-from functools import lru_cache
 
 
 @lru_cache(maxsize=256)

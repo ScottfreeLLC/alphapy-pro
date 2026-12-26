@@ -28,7 +28,6 @@
 
 import logging
 
-import pandas as pd
 import polars as pl
 
 from alphapy.globals import PSEP, SSEP, USEP
@@ -111,7 +110,7 @@ class Frame(object):
         df_class = df.__class__.__name__
         if df_class == "DataFrame":
             fn = frame_name(name, space)
-            if not fn in Frame.frames:
+            if fn not in Frame.frames:
                 self.name = name
                 self.space = space
                 self.df = df
@@ -196,6 +195,13 @@ def read_frame(directory, filename, extension, separator, index_col=False, dtype
 #
 
 
+def _write_pandas_csv(df, file_all, columns, separator, index, index_label):
+    pdf = df.to_pandas() if hasattr(df, "to_pandas") else df
+    if columns:
+        pdf = pdf[columns]
+    pdf.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+
+
 def write_frame(
     df,
     directory,
@@ -243,42 +249,18 @@ def write_frame(
 
     logger.info("Writing data frame to %s", file_all)
     try:
-        # Handle both pandas and Polars DataFrames
-        if isinstance(df, pd.DataFrame):
-            # Select columns if specified
+        if isinstance(df, pl.DataFrame) and pl.Object not in df.dtypes:
             if columns:
-                df = df[columns]
-            df.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+                df = df.select(columns)
+            df.write_csv(file_all, separator=separator)
         else:
-            # Polars DataFrame - check for Object columns first
-            import polars as pl
-
-            has_object_cols = any(df[col].dtype == pl.Object for col in df.columns)
-
-            if has_object_cols:
-                # Convert to pandas for reliable CSV writing with Object columns
-                pdf = df.to_pandas()
-                if columns:
-                    pdf = pdf[columns]
-                pdf.to_csv(
-                    file_all, sep=separator, index=index, index_label=index_label
-                )
-            else:
-                # Pure Polars write
-                if columns:
-                    df = df.select(columns)
-                df.write_csv(file_all, separator=separator)
+            # Pandas can serialize Polars Object columns.
+            _write_pandas_csv(df, file_all, columns, separator, index, index_label)
     except Exception as e:
         logger.warning("Primary write failed for %s: %s, trying fallback", file_all, e)
         # Fallback: convert to pandas and write
         try:
-            if hasattr(df, "to_pandas"):
-                pdf = df.to_pandas()
-            else:
-                pdf = df
-            if columns:
-                pdf = pdf[columns]
-            pdf.to_csv(file_all, sep=separator, index=index, index_label=index_label)
+            _write_pandas_csv(df, file_all, columns, separator, index, index_label)
         except Exception as e2:
             logger.error("Failed to write data frame to %s: %s", file_all, e2)
 

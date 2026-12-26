@@ -58,7 +58,7 @@ def _device(name):
     return torch.device(name)
 
 
-def _network(arch, n_channels, window, hidden):
+def _network_layers():
     import torch
     from torch import nn
 
@@ -110,6 +110,13 @@ def _network(arch, n_channels, window, hidden):
                 self.conv(nn.functional.pad(x, (self.pad, 0))) + self.skip(x)
             )
 
+    return GlobalPool, LastStep, Last, Inception, Causal
+
+
+def _patch_encoder(n_channels, hidden, window):
+    import torch
+    from torch import nn
+
     class Patches(nn.Module):
         def __init__(self, c_in, d, window, patch=4):
             super().__init__()
@@ -133,6 +140,13 @@ def _network(arch, n_channels, window, hidden):
             )
             return self.encoder(self.embed(x) + self.position).mean(dim=1)
 
+    return Patches(n_channels, hidden, window)
+
+
+def _network(arch, n_channels, window, hidden):
+    from torch import nn
+
+    GlobalPool, LastStep, Last, Inception, Causal = _network_layers()
     h = hidden
     if arch in ("inception", "patch") and h % 4:
         raise ValueError(f"hidden must be a multiple of 4 for {arch}, got {h}")
@@ -167,7 +181,7 @@ def _network(arch, n_channels, window, hidden):
             LastStep(),
         )
     elif arch == "patch":
-        body = Patches(n_channels, h, window)
+        body = _patch_encoder(n_channels, h, window)
     elif arch == "cnn_lstm":
         body = nn.Sequential(
             nn.Conv1d(n_channels, h, 3, padding=1),

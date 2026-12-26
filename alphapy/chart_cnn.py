@@ -74,11 +74,12 @@ def render(windows: np.ndarray, channels: list[str]) -> np.ndarray:
         hi = np.where(present, hi_, -np.inf).max(axis=1, keepdims=True)
         lo = np.where(present, lo_, np.inf).min(axis=1, keepdims=True)
         span = np.where(hi > lo, hi - lo, 1.0)
-        level = lambda p: np.clip(
-            np.round((p - lo) / span * (price_rows - 1)), 0, price_rows - 1
-        ).astype(
-            int
-        )  # noqa: E731
+
+        def level(p):
+            return np.clip(
+                np.round((p - lo) / span * (price_rows - 1)), 0, price_rows - 1
+            ).astype(int)
+
         count = np.cumsum(present, axis=1)
         moving = np.cumsum(np.where(present, cl, 0.0), axis=1) / np.maximum(count, 1)
         vmax = np.where(present, volume, 0.0).max(axis=1, keepdims=True)
