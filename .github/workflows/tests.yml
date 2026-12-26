@@ -5,6 +5,12 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_call:
+    inputs:
+      skip_coverage_upload:
+        description: 'Run all tests without making a release depend on Codecov availability'
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       python-version:
@@ -81,35 +87,24 @@ jobs:
         HF_HUB_CACHE: ${{ runner.temp }}/kronos
         HF_HUB_OFFLINE: '1'
       run: |
-        pytest tests/ -v -rs --junitxml="${{ runner.temp }}/pytest.xml" \
+        pytest tests/ -v -rs --junitxml="$RUNNER_TEMP/pytest.xml" \
           --cov=alphapy --cov-report=xml --cov-report=term-missing
 
     - name: Require the full suite with no skips
-      shell: python
-      run: |
-        import os
-        from pathlib import Path
-        from xml.etree import ElementTree
-
-        report = ElementTree.parse(Path(os.environ["RUNNER_TEMP"]) / "pytest.xml")
-        # A collection-time skip can hide an entire parametrized module.
-        cases = report.findall(".//testcase")
-        skipped = report.findall(".//skipped")
-        if skipped:
-            raise SystemExit(f"Unexpected skips: {len(skipped)}. See the pytest skip summary.")
-        if len(cases) < 160:
-            raise SystemExit(f"Expected at least 160 tests, found {len(cases)}.")
+      run: python scripts/check_test_report.py "$RUNNER_TEMP/pytest.xml"
 
     - name: Save coverage report
+      if: inputs.skip_coverage_upload != true
       uses: actions/upload-artifact@v7
       with:
         path: coverage.xml
         archive: false
         if-no-files-found: error
-        retention-days: 1
+        retention-days: 7
 
   coverage:
     needs: test
+    if: inputs.skip_coverage_upload != true
     runs-on: ubuntu-latest
     # Only the uploader needs an OIDC token. Keep it out of the test environment.
     permissions:

@@ -105,9 +105,17 @@ model and tokenizer at the revisions in `alphapy/kronos_features.py`. The
 first local Kronos run needs access to Hugging Face unless those files are
 already cached. CI fetches both before running pytest with the Hub offline.
 
-CI fails on skipped tests or modules and requires at least 160 test cases.
-Check the pytest skip summary for missing dependencies or weights. If tests
-are deliberately consolidated, review the minimum in `.github/workflows/tests.yml`.
+CI rejects skipped tests and checks a minimum count for each required module.
+Adding tests to one module cannot compensate for losing cases in another.
+When adding modules or changing regression coverage, review the minimums in
+`scripts/check_test_report.py`. To run the same check locally, run
+`pytest tests/ -v -rs --junitxml=pytest.xml` followed by
+`python scripts/check_test_report.py pytest.xml`.
+
+Push and pull request runs keep the coverage report for seven days so a failed
+Codecov upload can be retried independently. Releases call the same full suite
+and require both the build and tests to pass before publishing. Only the
+external coverage transfer is omitted for release tags.
 
 #### Running Tests
 ```bash
