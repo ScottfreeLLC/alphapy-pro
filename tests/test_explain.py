@@ -65,6 +65,34 @@ def test_lightgbm_explains_raw_scores_without_native_contributions(data, monkeyp
     assert ranking(values, list("abcd"))["feature"].iloc[0] == "c"
 
 
+def test_reloaded_lightgbm_boosters_are_refused_before_tree_dispatch(data, monkeypatch):
+    lgb = pytest.importorskip("lightgbm")
+    from sklearn.base import BaseEstimator
+
+    class LGBMBooster(lgb.Booster, BaseEstimator):
+        pass
+
+    X, y = data
+    fitted = lgb.LGBMClassifier(n_estimators=8, verbose=-1, n_jobs=1).fit(X, y)
+    for cls in (LGBMBooster, lgb.Booster):
+        booster = cls(model_str=fitted.booster_.model_to_string())
+        monkeypatch.setattr(booster, "predict", lambda *a, **kw: pytest.fail("Unexpected Booster prediction"))
+        with pytest.raises(ValueError, match="LightGBM Booster"):
+            explain_estimator(booster, X[:3], X[10:20])
+
+
+def test_lightgbm_refuses_a_tree_explainer_that_drops_the_background(data, monkeypatch):
+    lgb = pytest.importorskip("lightgbm")
+    import shap
+
+    X, y = data
+    model = lgb.LGBMRegressor(n_estimators=8, verbose=-1, n_jobs=1).fit(X, y)
+    tree = shap.TreeExplainer
+    monkeypatch.setattr(shap, "TreeExplainer", lambda estimator, **kwargs: tree(estimator))
+    with pytest.raises(ValueError, match="interventional"):
+        explain_estimator(model, X[:3], X[10:20])
+
+
 def test_the_sample_is_seeded_sorted_and_whole_when_small():
     one, two = sample_rows(10_000, 50, 7), sample_rows(10_000, 50, 7)
     assert np.array_equal(one, two) and np.all(np.diff(one) > 0) and len(one) == 50

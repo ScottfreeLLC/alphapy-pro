@@ -89,6 +89,9 @@ def explain_estimator(estimator, X: np.ndarray, background: np.ndarray, seed: in
     import shap
 
     estimator, X, background = unwrap(estimator, X, background)
+    # A Booster subclass can look like a generic tree to _kind and reach native SHAP.
+    if shap.utils.safe_isinstance(estimator, "lightgbm.basic.Booster"):
+        raise ValueError("Raw LightGBM Booster explanations are disabled. Use a fitted LGBMClassifier or LGBMRegressor.")
     if is_classifier(estimator) and len(getattr(estimator, "classes_", [0, 1])) > 2:
         raise ValueError("multiclass models are not explained")
     kind = _kind(estimator)
@@ -99,6 +102,8 @@ def explain_estimator(estimator, X: np.ndarray, background: np.ndarray, seed: in
             raise ValueError("LightGBM explanations require training background rows")
         kind = "tree"
         explainer = shap.TreeExplainer(estimator, data=background, feature_perturbation="interventional")
+        if explainer.feature_perturbation != "interventional" or explainer.data is None:
+            raise ValueError("LightGBM requires interventional Tree SHAP with training background rows")
         values = explainer.shap_values(X)
     elif kind == "tree":
         values = shap.TreeExplainer(estimator).shap_values(X)
