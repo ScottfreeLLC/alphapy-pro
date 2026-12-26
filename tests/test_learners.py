@@ -28,22 +28,25 @@ def planted(n, seed):
     return flatten(windows), y
 
 
-@pytest.mark.parametrize(
-    "learner, params",
-    [
-        ("minirocket", {"n_kernels": 500}),
-        ("tsfresh", {"fc_parameters": "minimal"}),
-        ("symbolic", {"n_components": 3, "generations": 5, "population_size": 300}),
-    ],
-)
-def test_each_learner_finds_a_pattern_visible_only_in_the_window_shape(learner, params):
+LEARNER_PARAMS = {
+    "minirocket": {"n_kernels": 500},
+    "tsfresh": {"fc_parameters": "minimal"},
+    "symbolic": {"n_components": 3, "generations": 5, "population_size": 300},
+}
+
+
+@pytest.mark.parametrize("learner", list(LEARNER_PARAMS))
+def test_each_learner_finds_a_pattern_visible_only_in_the_window_shape(learner):
     pytest.importorskip(
         {"minirocket": "aeon", "tsfresh": "tsfresh", "symbolic": "gplearn"}[learner]
     )
     X, y = planted(600, 0)
     X_new, y_new = planted(400, 1)
     model = LearnedFeatureClassifier(
-        learner=learner, n_channels=2, window=WINDOW, learner_params=params
+        learner=learner,
+        n_channels=2,
+        window=WINDOW,
+        learner_params=LEARNER_PARAMS[learner],
     ).fit(X, y)
     assert roc_auc_score(y_new, model.predict_proba(X_new)[:, 1]) > 0.8
     assert (
