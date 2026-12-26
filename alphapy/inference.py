@@ -44,12 +44,15 @@ across versions.
 
 import json
 import logging
+import warnings
+from contextlib import contextmanager
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 import polars as pl
+from venn_abers import VennAbersCalibrator
 
 from alphapy.estimators import is_window_algo
 from alphapy.globals import ModelType
@@ -62,6 +65,28 @@ from alphapy.sequence import window_columns
 logger = logging.getLogger(__name__)
 
 BLEND = "blend"
+
+
+@contextmanager
+def _prediction_matrix(algo, estimator, X):
+    """Keep training's numeric representation when handling LightGBM's generated feature names."""
+    if algo == "LGB" and isinstance(estimator, VennAbersCalibrator):
+        # Venn-Abers aligns columns to its training input, then passes unnamed arrays to LightGBM.
+        # Giving it Column_* labels would cause it to replace the integer-labelled columns with zeros.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=UserWarning, module=r"sklearn\.utils\.validation$",
+                                    message="X does not have valid feature names, but LGBMClassifier was fitted "
+                                            "with feature names$")
+            yield X
+        return
+    if algo in {"LGB", "LGBR"}:
+        fitted = getattr(estimator, "feature_names_in_", None)
+        if fitted is not None and list(fitted) == [f"Column_{i}" for i in range(X.shape[1])]:
+            # LightGBM scores integer NumPy arrays as float32, but promotes int64 DataFrames to float64.
+            if np.issubdtype(X.dtype, np.integer):
+                X = X.astype(np.float32)
+            X = pd.DataFrame(X, columns=fitted, copy=False)
+    yield X
 
 
 class TrainedRun:
@@ -156,12 +181,13 @@ class TrainedRun:
         for algo in sorted(scored, key=is_window_algo):     # tabular first, as in training (torch after LightGBM)
             X_algo, _ = algo_matrix(self._selection, algo, X)
             estimator = self.estimator(algo)
-            pred = estimator.predict(X_algo)
+            with _prediction_matrix(algo, estimator, X_algo) as inputs:
+                pred = estimator.predict(inputs)
+                if self.classification:
+                    probas[algo] = estimator.predict_proba(inputs)[:, 1]
             if self.classification and pred.ndim > 1 and pred.shape[1] > 1:   # one-hot class output
                 pred = np.argmax(pred, axis=1)
             preds[algo] = pred
-            if self.classification:
-                probas[algo] = estimator.predict_proba(X_algo)[:, 1]
         if BLEND in names:      # the plain mean of the members, in training's order
             members = sorted(self.blend, key=is_window_algo)
             if self.classification:
